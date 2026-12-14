@@ -1,173 +1,94 @@
-# Contributing
+# Contributing to RCC RefCert
 
-RCC studies quantum circuit complexity as a reference-dependent physical
-quantity. Its principle of structural fairness guides the construction of
-models that account consistently for the structure supplied by the reference
-background and the resources spent on generation.
+How close is a circuit to optimal? A shorter preparation or a stronger lower bound can close the gap. A new measurement can reveal correlations that earlier tests missed.
 
-`rcc-refcert` makes finite models and certificate methods available for
-researchers to test and extend. Contributions can bring new physical models
-into the framework, compare certificate constructions, improve numerical
-reliability, or help readers reproduce and understand the results.
-The terminal-state interfaces also support exact-spectrum and fixed-projector
-calculations with explicit model assumptions, sampling contracts, and replay.
-Cost and window workflows add complete-target candidate checks, exact
-finite-model cost intervals and subsystem complexity probes.
+We welcome new models, proofs, experiments and independent reproductions.
 
-Contributions can address one layer at a time:
+[**Propose a study**](https://github.com/yeruciwenrou-dotcom/rcc-refcert/issues/new?template=scientific-proposal.yml) · [**Report a bug**](https://github.com/yeruciwenrou-dotcom/rcc-refcert/issues/new?template=bug-report.yml) · [**Improve the documentation**](https://github.com/yeruciwenrou-dotcom/rcc-refcert/issues/new?template=documentation.yml) · [**Local verification**](#local-verification) · [**Pull requests**](#submitting-a-pull-request)
 
-- **physical models:** new finite-control examples, resource assignments,
-  nonhalting mechanisms, or controlled counterexamples;
-- **certificate methods:** Bellman–Choi or reference-potential construction,
-  gain–cost encodings, negative witnesses, or family-scaling diagnostics;
-- **terminal-state bounds:** spectrum or measurement-based methods, cost
-  inversion, and connections to finite-control reference certificates;
-- **preparation costs and complexity profiles:** exact model recipes, candidate
-  witnesses, subsystem comparisons, trajectories and research probes;
-- **numerical reliability:** interval bounds, exact arithmetic, conditioning
-  diagnostics, solver integrations, or independent realizations;
-- **interfaces:** analysis-bundle formats, additional model adapters, larger
-  simulation backends, and stable machine-readable outputs;
-- **explanation and reproduction:** clearer derivations, examples, notebooks,
-  tests, and RCC paper-to-code maps.
+## Research directions
 
-For a substantial scientific change, open a **Scientific proposal** describing
-the model or certificate object, the RCC result it affects, and the evidence
-needed to assess it. Use the bug or documentation issue form for a specific
-problem, with a reproducible input or a link to the affected passage.
+**Physical models and reference states**\
+Which resources does an apparatus supply before a circuit runs? Vary the reference, control language or resource assignment and show how the cost changes for a fixed target. [Build a model](docs/MODEL_GUIDE.md#a-complete-two-action-model)
 
-## Scientific contract
+**Lower bounds and optimal circuits**\
+In the [four-qubit cyclic reset](docs/COST_AND_WINDOWS.md#why-five-slots-are-necessary), one untouched qubit closes a gap left by the general lower bound. Can you turn this argument into a reusable certificate for a wider class of reset models? Show where it sharpens the bound and where it stops working.
 
-Read [`docs/SCIENTIFIC_SCOPE.md`](docs/SCIENTIFIC_SCOPE.md) and
-[`docs/CONVENTIONS.md`](docs/CONVENTIONS.md) before changing the mathematical
-core. Changes to code weighting, Kraus composition, direct-sum order,
-vectorization, Choi tensor order, support handling, or fixed-point gates must
-explain their mathematical effect and include a focused regression.
+**Experiments and measurements**\
+On the 104-qubit Baihua superconducting processor, we tested two reset budgets with the same shots. How well does the same measurement work on another processor? Adapt the [104-qubit protocol](docs/EXPERIMENTAL_METHODS.md#measuring-large-quantum-circuits) to a new layout and report how the target and reference pass rates change. You can also [design an experiment](docs/EXPERIMENTAL_METHODS.md#choose-a-comparison-that-answers-the-question) to distinguish competing preparations or compare readout settings.
 
-A convention or certificate change normally needs both:
+**Subsystems and dynamics**\
+Where does complexity accumulate during cooling or a quench? Compare [local and correlation contributions](docs/COST_AND_WINDOWS.md#read-local-and-correlation-contributions) along a trajectory, or design a probe that distinguishes states with the same global reading.
 
-- a positive example that exercises the intended path;
-- a controlled negative or boundary example that catches the likely wrong
-  convention.
+**Algorithms and numerical verification**\
+Try an alternative solver, improve a numerical enclosure or identify a difficult precision regime. Include a case with a known answer and compare accuracy, runtime or memory use. [Numerical methods and limits](docs/MODEL_GUIDE.md#numerical-and-resource-limits)
 
-Keep the claim layers visible in code, tests, and prose:
+**Independent reproduction**\
+Recompute a [reference case](README.md#reference-cases), verify a [shared analysis](docs/ANALYSIS_BUNDLES.md) or connect a derivation to executable code in the [paper map](docs/PAPER_MAP.md). A clearer example or notebook is a contribution in its own right.
 
-1. a finite-input computation, with numerical or scalar-enclosure evidence;
-2. a fixed-model semidensity, domination, certificate, or terminal-state bound;
-3. a model-family statement requiring a uniform argument;
-4. the RCC theorem under its complete physical and transcription hypotheses.
+## How to contribute
 
-The finite-control kernel produces numerical evidence for finite-input and
-fixed-model checks. The terminal-state calculator encloses the scalar cost
-inversion under declared model arguments; it records matrix-certificate
-evidence and sampling confidence separately. A family-level or theorem-level
-claim also needs its uniform analytic, physical, and transcription arguments;
-scalar replay does not discharge those obligations.
+For a substantial research extension, open a **Scientific proposal** with the physical question, the construction and a result another researcher could check. A worked example helps others assess the idea.
 
-Exact recipe-based cost intervals retain their model, target, tolerance and
-cost-unit identities. Window RCC values express state-side complexity in the declared reference and
-control scale; entropy and correlation measurements supply their information
-inputs. Numerical candidate diagnostics and window calculations retain their
-numerical evidence level. A complete finite-accuracy cost bound additionally
-uses the one-shot corrections and model inputs; document that relation where
-a change uses both.
+For a **Bug report**, give the smallest input that reproduces the problem, the expected and observed results, the package version and your environment. For a **Documentation improvement**, link the passage and describe what the reader needs to understand or do.
 
-## Adding a model or certificate
+<a id="scientific-contract"></a>
 
-A bundled model should expose a distinct physical mechanism, formula,
-convention risk, or mathematical boundary. Document:
+## Scientific standards
 
-- the reference state, control spaces, actions, codewords, and intended
-  physical interpretation;
-- the RCC objects and formulas it exercises;
-- the expected outcomes, including designed route failures or boundaries;
-- the test that would fail under the most plausible incorrect implementation.
+Identify which claim your evidence supports, from a single input or fixed model to a family of models or the theorem itself. For a family, identify the constants that hold across sizes and justify the physical and transcription assumptions uniformly. See [scientific scope](docs/SCIENTIFIC_SCOPE.md) and [mathematical conventions](docs/CONVENTIONS.md).
 
-An expected failure of the local gain–cost test (H.70) rejects the chosen
-sufficient criterion; it
-does not refute reference admissibility of the original model.
-An `inconclusive` result records an unresolved numerical condition. Check
-the other certificate routes for the original model; adopting suggested
-codewords changes its program weights and defines a re-encoded model.
-Family-uniform reference admissibility needs the corresponding uniform analytic
-argument.
+Pair a positive example with a boundary case that catches the most plausible error. For example, a reversed tensor order can pass a symmetric test. Choose a case where the order changes the answer.
 
-Keep dependencies few and tied to a clear package responsibility. Add parameter
-sweeps or user interfaces when they support a defined scientific use case and
-preserve the minimal kernel.
+### Adding a model or certificate
 
-## Changing terminal-state calculations
+Record the reference, resource supply, free and paid operations, cost unit and bound proof in the [model worksheet](docs/MODEL_PROOF_OBLIGATION.md), and declare controls, actions, codewords and expected results for finite-control models ([model guide](docs/MODEL_GUIDE.md)). For convention changes, show the effect on the relevant formula and add a focused test.
 
-Read the exact-input, sampling, and cost-unit contracts in
-[`docs/TERMINAL_BOUNDS.md`](docs/TERMINAL_BOUNDS.md). A new method should explain
-which information bound it computes, how it enters cost inversion, and which
-model or measurement assumptions justify that path.
+Verify the supplied proof on the actual model and use the returned upper constant. Distinguish a candidate value from a verified bound. If the gain–cost test fails, a Bellman–Choi or reference-potential certificate may still succeed. Changing codewords changes the model. Include near-critical and nonhalting cases where relevant.
 
-Preserve exact scalar inputs and conservative rounding through calculation,
-serialization, and replay. Test the lower-bound direction against a case with
-an independently known result, including a relevant zero or boundary case.
-An integer-slot bound requires the declared integer cost domain; the upper
-endpoint of a calculator enclosure is not a physical upper bound on cost.
+### Changing terminal-state calculations
 
-Keep the task, predeclared measurement, sample sizes, failure budgets and
-acquisition digests consistent. For target and reference counts, test each
-arm's state, dataset and event identity. When several witnesses reuse an
-event, check the reported joint coverage. For register-layout changes,
-compare raw count keys and aligned joint shots against a known wire order.
-New sampling or readout models need their own justified contracts.
-The reference-certificate adapter must verify the supplied
-proof object on the actual model and use the returned upper constant, while
-retaining the numerical evidence level and the external model premises.
+Describe the bound, the measurement assumptions and the [conversion to preparation cost](docs/TERMINAL_BOUNDS.md). Preserve exact inputs and conservative rounding through calculation, serialization and replay. Test the bound against a known answer, including a zero or boundary case. For integer-slot bounds, establish integer costs. For an upper bound on optimal cost, supply a program that reaches the target within tolerance.
 
-If inputs or outputs change, update the templates, record validation, replay,
-and schema documentation together. Keep the guide and bounds notebook runnable;
-describe any compatibility effect in the changelog. A saved record identifies
-its package version, so replay behavior must be assessed for that version.
+For counts, check both arms' state and dataset identities, event definitions, wire order, sample sizes, risk allocations and acquisition records. Test joint coverage when witnesses share an event. Document the sampling and readout assumptions of any new method.
 
-## Changing analysis bundles
+### Adding a research probe
 
-Read [Analysis bundles](docs/ANALYSIS_BUNDLES.md) before changing saved evidence
-or revalidation. Preserve raw numerical inputs, stored controls, component
-digests, and historical records. Fresh verification and changed-constant bounds
-produce separately identified results; the original acquisition protocol and
-counts event retain their identity. Exercise both H.3 and H.4 transfer paths
-from a normally installed package outside the checkout, together with invalid
-inputs and budget refusals.
+Start from an [exported probe](docs/COST_AND_WINDOWS.md#state-windows-and-probes). Specify its question, inputs, labels, reference scale and editable parameters. Give one comparison it resolves and one it cannot distinguish. Check the result independently, then save and reverify it. Give the probe a new revision when a parameter changes meaning.
+
+### Changing analysis bundles
+
+Preserve the inputs, protocol, event identity, component digests and historical result. Report fresh calculations separately. Update templates, validators, replay and the [output contract](docs/OUTPUT_CONTRACT.md) together. Test transfers for every affected [bundle schema](docs/ANALYSIS_BUNDLES.md) (including H.3 and H.4 certificates in schema 1 and dual-view replay or next-batch scaffolding where applicable), along with invalid inputs and resource limits.
 
 ## Local verification
 
-From the repository root, use the environment created by the
-[source quickstart](README.md#install-from-source), which already includes development
-dependencies. On macOS and Linux:
+From the repository root, run `python3 quickstart.py --reproduce-only` to create `.venv` and install the package with its development dependencies. With an existing environment, use `python -m pip install -e ".[dev]"` instead.
+
+Activate the environment with `source .venv/bin/activate` on macOS or Linux, or `.venv\Scripts\activate.bat` in Windows Command Prompt. Run the checks from the repository root.
 
 ```bash
-.venv/bin/python -m ruff check src tests examples quickstart.py RCC_Quickstart.ipynb RCC_Bounds_Quickstart.ipynb RCC_Workflows_Quickstart.ipynb
-.venv/bin/python -m ruff format --check src tests examples quickstart.py RCC_Quickstart.ipynb RCC_Bounds_Quickstart.ipynb RCC_Workflows_Quickstart.ipynb
-.venv/bin/python -W error -m pytest
-.venv/bin/python -m rcc_refcert reproduce --check
-.venv/bin/python -m build
+python -m ruff check .
+python -m ruff format --check .
+python -W error -m pytest
+python -m rcc_refcert reproduce --check results/reference_report.md
 ```
 
-On Windows, substitute `.venv\Scripts\python.exe`. For an environment you
-manage yourself, install with `python -m pip install -e ".[dev]"` and replace
-`.venv/bin/python` with that environment's Python interpreter in every command.
+When editing the README, run `python tools/render_pypi.py` to refresh the [package description](docs/PYPI.md). Check the rendered links, formulas and examples.
 
-CI also executes all three notebooks in their declared kernel, installs both distribution
-formats outside the checkout, and checks the public entry points on Windows
-and macOS. Certificate changes must preserve the distinction between a supplied
-candidate and the returned upper constant, including near-critical and
-nonhalting boundary regressions.
+### Checking the distributions
 
-If the scientific output intentionally changes, explain why, update the
-declared expectations, and regenerate both frozen reference files from the same
-verified run.
+Commit the changes before running `python -m build` so both distributions record the source revision. Install the wheel and the source distribution in separate, fresh environments. From outside the checkout, run each of these scripts by absolute path with the installed environment's Python.
 
-## Adding a research probe
+| Script under `tests/` | What it checks |
+|---|---|
+| `distribution_smoke.py` | Installed examples, packaged evidence, attribution and replay |
+| `bundle_smoke.py` | H.3 and H.4 certificate transfers and protocol identity |
+| `workflow_smoke.py` | Preparation costs, windows, probes and independent verification |
 
-Start from an exported [probe](docs/COST_AND_WINDOWS.md#state-windows-and-probes).
-Supply a research question, complete input requirements, physical labels and
-reference scale, editable parameters, a reproducible positive comparison and
-a failure or nondiscriminating control. Preserve the distinction between a
-probe question and a measurement protocol. Test its independent mathematical
-control and save/reverify path. Changes to parameter meaning require a new
-revision.
+CI also executes the three notebooks and checks the public entry points on macOS and Windows.
+
+## Submitting a pull request
+
+Explain what changes for the researcher and include the input or command that demonstrates it. Link the relevant equation or guide and report the checks you ran. For a documentation correction, link the passage and show the correction.
+
+For changes to scientific output, report the value, unit and model or acquisition conditions. For an unresolved result, name the missing datum or criterion. Check how both outcomes read, including an archived example for replay changes. When the expected results change, explain why and regenerate the reference data and report from the same verified run.

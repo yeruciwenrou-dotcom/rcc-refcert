@@ -45,7 +45,7 @@ def json_ready(value: object, depth: int = 0) -> object:
             raise InputError("JSON object keys must be strings")
         return {k: json_ready(v, depth + 1) for k, v in value.items()}
     raise InputError(
-        "use exact scalars, strings, arrays and objects; binary floats are not silently reinterpreted"
+        "use exact scalars, strings, arrays or objects. Represent a nonintegral number with a decimal or fraction string"
     )
 
 
@@ -129,7 +129,7 @@ class Task:
         t = keys(m["transcription"], {"mode", "a", "gamma_bits"}, "transcription")
         if t["mode"] != "exact":
             raise UnsupportedContract(
-                "approximate TC is not implemented; see Appendix C.5"
+                "this calculation requires exact transcription. Appendix C.5 treats approximate transcription"
             )
         a = rational(t["a"], "transcription.a")
         gamma = rational(t["gamma_bits"], "transcription.gamma_bits")
@@ -148,7 +148,7 @@ class Task:
             "user_declared_upper_bound",
         }:
             raise InputError(
-                "reference domination requires an upper constant; H.34 point estimates are not accepted"
+                "reference domination requires a certified or independently justified upper constant. H.34 reports a point estimate"
             )
         cu = rational(r["upper_constant"], "reference upper constant")
         if cu < 1:
@@ -219,7 +219,7 @@ class Task:
             text(value["source"], f"qualification.{key}.source")
         if m["reference_treatment"] != "ideal_support":
             raise UnsupportedContract(
-                "only declared ideal reference support is implemented"
+                "this calculation requires declared ideal reference support"
             )
         if not isinstance(m["cost_domain"], str) or m["cost_domain"] not in {
             "integer_atomic_slots",
@@ -294,7 +294,7 @@ def validate_protocol(task: Task, raw: dict) -> dict:
     }
     for key, value in supported.items():
         if p[key] != value:
-            raise UnsupportedContract(f"{key}: this calculator supports only {value}")
+            raise UnsupportedContract(f"{key}: this protocol requires {value}")
     n = require_int(p["samples"], "protocol.samples", 1)
     k = require_int(p["rank"], "protocol.rank", 1)
     if n > 10**12:

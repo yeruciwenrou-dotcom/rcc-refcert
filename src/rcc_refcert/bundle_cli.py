@@ -20,6 +20,10 @@ def _historical_support(value):
 
 
 def render_bundle_report(report: dict) -> str:
+    if report.get("schema_version") == 6:
+        from .workflows.research_bundles import render_bundle_summary
+
+        return render_bundle_summary(report)
     if report.get("schema_version") in (2, 3, 4, 5):
         inspecting = report["schema"] == "rcc-refcert.bundle-inspection"
         task = {
@@ -32,7 +36,9 @@ def render_bundle_report(report: dict) -> str:
         lines = [f"RCC evidence for {task}"]
         consistency = report["record_consistency"]
         if consistency == "input_bindings_pass":
-            lines.append("The saved result identifies the same inputs as the archive.")
+            lines.append(
+                "The input identifier in the saved result matches the archived request."
+            )
         elif consistency == "pass":
             lines.append("The saved record passed its consistency checks.")
         else:
@@ -118,9 +124,9 @@ def render_bundle_report(report: dict) -> str:
     if report["schema"] == "rcc-refcert.bundle-inspection":
         lines.extend(
             [
-                f"Original producer: {report['producer']['version']}",
+                f"Archived with rcc-refcert {report['producer']['version']}.",
                 f"Stored requests: {report['request_count']}",
-                "Matrix revalidation: not run",
+                "Run 'rcc-refcert bundle verify' to recheck the certificate matrices.",
             ]
         )
     else:
@@ -140,7 +146,9 @@ def render_bundle_report(report: dict) -> str:
             + _historical_support(report["historical_results_supported"])
         )
         if report["controls"]["tolerance_overridden"]:
-            lines.append("Tolerance: explicit override; original controls retained")
+            lines.append(
+                "This check uses the requested tolerance. The archive retains its original tolerance."
+            )
         if (
             report["historical_results_supported"] is False
             and fresh["outcome"] == "pass"
@@ -192,20 +200,66 @@ def render_bundle_report(report: dict) -> str:
                         )
             if not request["current_scalar_comparison"]["matches"]:
                 lines.append(
-                    "  Recomputing the original scalar inputs differs from the saved record; inspect the JSON comparison."
+                    "  The original scalar inputs give a different result on replay. Use --format json to see the comparison."
                 )
         if fresh["outcome"] != "pass":
             for check in fresh["checks"]:
                 if check["outcome"] != "pass":
                     lines.append(f"  {check['name']}: {check['message']}")
-    lines.append(
-        "Physical model qualification and sampling premises: supplied externally."
-    )
+    requests = report.get("requests", [])
+    if requests:
+        lines.append(
+            "Model qualifications come from the sources cited in each saved task."
+        )
+    if any(request["kind"] == "counts" for request in requests):
+        lines.append(
+            "Sampling coverage uses the measurement protocol supplied with the counts."
+        )
     return "\n".join(lines) + "\n"
 
 
 def run(arguments) -> int:
     try:
+        if arguments.bundle_command == "scaffold-next":
+            from .workflows.research_bundles import scaffold_next_batch
+
+            created = scaffold_next_batch(arguments.input, arguments.out)
+            print(
+                json.dumps(created)
+                if arguments.output_format == "json"
+                else "\n".join(
+                    [
+                        f"Created {created['directory']}/next_batch_request.json",
+                        *(
+                            f"Reused {name} (SHA-256 prefix {sha[:12]})."
+                            for name, sha in created["definition_sha256"].items()
+                        ),
+                        *(
+                            [
+                                "Enter the new target, bit mapping, planned shots and probe counts.",
+                                "Record when the event was chosen and which measurements the calibration covers. A cost claim also needs bounds on residual measurement bias.",
+                            ]
+                            if created.get("design_kind") == "finite_calibration"
+                            else [
+                                "Enter the new acquisition and family IDs, the task IDs for each group, and the bit mapping.",
+                                "Check the mixture weights, tail risks, analysis timing and task independence against the new sampling plan.",
+                            ]
+                            if created.get("design_kind") == "fixed_mixtures"
+                            else [
+                                "Enter the arm labels, planned pairs, task IDs and bit mapping for this batch.",
+                                "Check the independent sampling unit. Set sampling.method_timing from the acquisition protocol.",
+                            ]
+                            if "model.json" not in created["definition_sha256"]
+                            else [
+                                "Enter the new target, tolerance, task counts, IDs and bit mapping.",
+                                "Set sampling.analysis_role from the acquisition protocol and check how the reference was acquired.",
+                                "Check the reset bound's assumptions if the background, register width, ancillary systems or free operations change.",
+                            ]
+                        ),
+                    ]
+                )
+            )
+            return 0
         limits = ComputationLimits(max_matrix_elements=arguments.max_matrix_elements)
         if arguments.bundle_command == "inspect":
             report = inspect_analysis_bundle(arguments.input, limits=limits)
@@ -225,7 +279,11 @@ def run(arguments) -> int:
         serialized = (
             json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
         )
-        if arguments.output is not None:
+        if arguments.output is not None and report.get("schema_version") == 6:
+            from .workflows.cli import write_atomic
+
+            write_atomic(arguments.output, serialized)
+        elif arguments.output is not None:
             # Compute before opening, and preserve existing evidence files.
             with Path(arguments.output).open("x", encoding="utf-8") as handle:
                 handle.write(serialized)
@@ -258,5 +316,10 @@ def run(arguments) -> int:
     if arguments.output_format == "json":
         print(json.dumps(error, ensure_ascii=False, indent=2))
     else:
-        print(f"RCC bundle {error['state']}: {error['message']}")
+        label = (
+            "Resource limit reached"
+            if error["state"] == "resource_limit"
+            else "Could not process the bundle"
+        )
+        print(f"{label}: {error['message']}")
     return status

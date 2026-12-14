@@ -94,8 +94,8 @@ def with_reference_certificate(
     nominal uniform state of the declared dimension. Hashes bind the actual
     model and certificate inputs. ``limits`` bounds the matrix preflight estimate
     before reference allocation, input hashing or numerical verification.
-    The matrix verification retains its existing
-    numerical evidence level; this adapter does not verify RCon, TC or RA.
+    The matrix check supplies numerical evidence for the upper constant.
+    RCon, TC and RA take their evidence from the task declaration.
     Use before freezing any acquisition protocol, since the task changes.
     """
     task = Task.from_dict(task_declaration)
@@ -119,7 +119,7 @@ def with_reference_certificate(
         method, verifier = "H.4", verify_reference_potential
     else:
         raise InputError(
-            "supply an H.3 or H.4 proof object; stored reports and H.34 estimates are not accepted"
+            "supply the H.3 or H.4 proof object so the verifier can recompute the upper constant"
         )
     _check_binding_budget(model, certificate, limits)
     if not np.array_equal(

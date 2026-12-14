@@ -6,6 +6,8 @@ from numbers import Integral
 from ..bounds.contracts import keys, text
 from ..bounds.scalar import InputError, require_int
 
+MAX_READOUT_BITS = 1024
+
 
 def _positions(layout):
     keys(layout, {"registers", "axes"}, "readout layout")
@@ -17,26 +19,62 @@ def _positions(layout):
         keys(reg, {"name", "bits_lsb_first"}, "classical register")
         names.append(text(reg["name"], "register name"))
         bits = reg["bits_lsb_first"]
-        if not isinstance(bits, list) or not 1 <= len(bits) <= 64:
+        if not isinstance(bits, list) or not 1 <= len(bits) <= MAX_READOUT_BITS:
             raise InputError(
                 "declare the measured wire at each classical bit, low bit first"
             )
         displayed.extend(text(x, "measured wire") for x in reversed(bits))
         widths.append(len(bits))
+    if len(displayed) > MAX_READOUT_BITS:
+        raise InputError("joint readout exceeds 1024 measured bits")
     if len(set(names)) != len(names) or len(set(displayed)) != len(displayed):
         raise InputError("register names and measured wire identities must be unique")
-    if not isinstance(axes, list) or not axes or len(axes) > 64:
-        raise InputError("declare one to 64 output axes in tensor order")
+    if not isinstance(axes, list) or not axes or len(axes) > MAX_READOUT_BITS:
+        raise InputError("declare one to 1024 output axes in tensor order")
     for axis in axes:
         text(axis, "output axis")
     if len(set(axes)) != len(axes) or not set(axes) <= set(displayed):
         raise InputError("each output axis must identify one measured wire")
-    return widths, [displayed.index(axis) for axis in axes]
+    positions = {name: i for i, name in enumerate(displayed)}
+    return widths, [positions[axis] for axis in axes]
+
+
+def _decoder(layout):
+    widths, positions = _positions(layout)
+    width = sum(widths)
+    if positions == list(range(positions[0], positions[0] + len(positions))):
+        select = slice(positions[0], positions[-1] + 1)
+    elif positions == list(range(positions[0], positions[0] - len(positions), -1)):
+        select = slice(positions[0], positions[-1] - 1 if positions[-1] else None, -1)
+    else:
+        select = None
+
+    def decode(label):
+        if not isinstance(label, str):
+            raise InputError("expected a binary register string")
+        if len(widths) == 1:
+            bits = label
+        else:
+            blocks = label.split(" ")
+            if list(map(len, blocks)) != widths:
+                raise InputError(
+                    "outcome disagrees with declared register widths or binary alphabet"
+                )
+            bits = "".join(blocks)
+        if len(bits) != width or bits.strip("01"):
+            raise InputError(
+                "outcome disagrees with declared register widths or binary alphabet"
+            )
+        if select is not None:
+            return bits[select]
+        return "".join(bits[i] for i in positions)
+
+    return decode
 
 
 def import_readout(data, layout):
     """Decode a histogram or paired per-shot strings, preserving the explicit layout."""
-    widths, positions = _positions(layout)
+    decode = _decoder(layout)
     if isinstance(data, list):
         data = {"bitstrings": data}
     elif (
@@ -60,17 +98,7 @@ def import_readout(data, layout):
         raise InputError("counts must be a nonempty joint histogram")
     bins = Counter()
     for label, count in raw.items():
-        if not isinstance(label, str):
-            raise InputError("expected a binary register string")
-        blocks = label.split(" ")
-        if list(map(len, blocks)) != widths or any(
-            ch not in "01" for block in blocks for ch in block
-        ):
-            raise InputError(
-                "outcome disagrees with declared register widths or binary alphabet"
-            )
-        bits = "".join(blocks)
-        bins["".join(bits[i] for i in positions)] += require_int(count, "outcome count")
+        bins[decode(label)] += require_int(count, "outcome count")
     return {
         "layout": layout,
         "counts": dict(sorted(bins.items())),

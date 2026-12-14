@@ -733,14 +733,16 @@ def format_case(result: CaseAnalysis, *, detailed: bool = False) -> str:
             ["", "Unexpected differences:"]
             + [f"  - {message}" for message in result.expectation_mismatches]
         )
-    lines.extend(
-        [
-            "",
-            "Evidence: floating-point checks for the declared finite model and supplied proof objects.",
-        ]
-    )
     if not detailed:
-        lines.append("Use --details for residuals, margins, and suggested codewords.")
+        lines.extend(
+            [
+                "",
+                (
+                    f"Numerical tolerance: {analysis.tolerance:.1e}. "
+                    "Use --details for residuals, margins, and suggested codewords."
+                ),
+            ]
+        )
     return "\n".join(lines)
 
 
@@ -766,10 +768,7 @@ def format_suite(suite: ReferenceSuite) -> str:
                 if suite.matches_reference_expectations
                 else "Reference expectations: MISMATCH"
             ),
-            (
-                "Evidence: deterministic finite-model numerical checks and supplied proof "
-                "objects."
-            ),
+            f"Numerical tolerance: {suite.tolerance:.1e}",
         ]
     )
     return "\n".join(lines)

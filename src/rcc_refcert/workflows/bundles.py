@@ -12,6 +12,7 @@ from fractions import Fraction
 from pathlib import Path
 
 from .._version import __version__
+from ..bounds.task_observations import REQUEST as TASK_REQUEST
 from ..bundle_storage import (
     FORMAT,
     MAX_ARCHIVE_BYTES,
@@ -31,6 +32,8 @@ from .api import (
     producer,
 )
 from .core import (
+    MAX_JSON_BYTES,
+    TASK_REQUEST_BYTES,
     InputError,
     WorkflowLimits,
     canonical_bytes,
@@ -71,7 +74,7 @@ def _manifest(path):
     if (
         result.get("format") != FORMAT
         or type(result.get("schema_version")) is not int
-        or result["schema_version"] not in (1, 2, 3, 4, 5)
+        or result["schema_version"] not in (1, 2, 3, 4, 5, 6)
     ):
         raise BundleFormatError("unsupported analysis-bundle schema")
     return result
@@ -94,6 +97,7 @@ def _read_workflow(path, *, version=2):
             "request_digest",
             "manifest_sha256",
         },
+        optional={"index"} if version == 6 else set(),
         name="workflow manifest",
     )
     if manifest["schema_version"] != version:
@@ -133,7 +137,13 @@ def _read_workflow(path, *, version=2):
                     )
                 if info.filename == "manifest.json":
                     continue
-                if info.file_size > 32 * 1024 * 1024:
+                large_request = (
+                    version == 6
+                    and manifest["kind"] == TASK_REQUEST
+                    and info.filename == "request.json"
+                )
+                member_limit = TASK_REQUEST_BYTES if large_request else MAX_JSON_BYTES
+                if info.file_size > member_limit:
                     raise BundleFormatError("workflow JSON member byte budget exceeded")
                 data = _read_member(archive, info, info.file_size)
                 descriptor = keys(
@@ -146,7 +156,11 @@ def _read_workflow(path, *, version=2):
                     or descriptor["sha256"] != hashlib.sha256(data).hexdigest()
                 ):
                     raise BundleFormatError("workflow member digest or size mismatch")
-                payloads[info.filename] = read_json(data, document=True)
+                payloads[info.filename] = read_json(
+                    data, document=True, task_counts=large_request
+                )
+    if version == 6:
+        return manifest, payloads["request.json"], payloads["history.json"]
     if version in (3, 4, 5):
         request = payloads["request.json"]
         if (
@@ -525,8 +539,34 @@ def check_workflow_history(history, *, limits=None):
                 )
 
 
-def save_workflow_bundle(path, request, result, *, overwrite=False):
-    """Save original and effective inputs with immutable author-side history."""
+def save_workflow_bundle(
+    path, request, result, *, overwrite=False, defs_dir=None, base_dir=None, limits=None
+):
+    """Save the request and its result so a recipient can repeat the calculation.
+
+    For task counts, definitions loaded from files are stored with the request.
+    If a state series needed higher resource limits, pass those limits when saving it.
+    """
+    from .research_bundles import REFERENCE_REQUEST, TASK_REQUEST, save_research_bundle
+
+    if isinstance(request, dict) and request.get("schema") == TASK_REQUEST:
+        from .cli import validate_output_paths
+        from .task_definitions import prepare_task_request
+
+        sources = []
+        request = prepare_task_request(
+            request, defs_dir=defs_dir, base_dir=base_dir, _sources=sources
+        )
+        validate_output_paths(sources, [Path(path)])
+    elif defs_dir is not None or base_dir is not None:
+        raise InputError("definition paths require a task-observation request")
+    if isinstance(request, dict) and request.get("schema") in (
+        REFERENCE_REQUEST,
+        TASK_REQUEST,
+    ):
+        return save_research_bundle(
+            path, request, result, overwrite=overwrite, limits=limits
+        )
     if isinstance(request, dict) and request.get("schema") in (
         "rcc-refcert.pvm-windows",
         "rcc-refcert.finite-study",
@@ -558,14 +598,24 @@ def save_workflow_bundle(path, request, result, *, overwrite=False):
 
 
 def _write_json_bundle(
-    path, request_data, result, *, version, kind, request_digest, author, overwrite
+    path,
+    request_data,
+    result,
+    *,
+    version,
+    kind,
+    request_digest,
+    author,
+    overwrite,
+    index=None,
 ):
+    task_counts = version == 6 and kind == TASK_REQUEST
     members = {
-        "request.json": canonical_bytes(request_data, document=True),
+        "request.json": canonical_bytes(
+            request_data, document=True, task_counts=task_counts
+        ),
         "history.json": canonical_bytes(result, document=True),
     }
-    if any(len(v) > 32 * 1024 * 1024 for v in members.values()):
-        raise BundleFormatError("workflow JSON member byte budget exceeded")
     manifest = {
         "format": FORMAT,
         "schema_version": version,
@@ -577,7 +627,14 @@ def _write_json_bundle(
         },
         "request_digest": request_digest,
     }
+    if index is not None:
+        manifest["index"] = index
     manifest["manifest_sha256"] = digest(manifest)
+    manifest_data = canonical_bytes(manifest)
+    if len(manifest_data) > MAX_MANIFEST_BYTES:
+        raise BundleFormatError("workflow manifest byte budget exceeded")
+    if len(manifest_data) + sum(map(len, members.values())) > MAX_UNCOMPRESSED_BYTES:
+        raise BundleFormatError("workflow uncompressed size budget exceeded")
     destination = Path(path)
     if destination.exists() and not overwrite:
         raise FileExistsError(destination)
@@ -590,7 +647,7 @@ def _write_json_bundle(
             with zipfile.ZipFile(
                 stream, "w", compression=zipfile.ZIP_DEFLATED
             ) as archive:
-                archive.writestr("manifest.json", canonical_bytes(manifest))
+                archive.writestr("manifest.json", manifest_data)
                 for name, data in members.items():
                     archive.writestr(name, data)
             stream.flush()
@@ -657,6 +714,10 @@ def _scientific_result(result):
             "diagnostics",
         )
     }
+    # Older cost bundles embed a window result whose R-structon unit was implicit.
+    windows = selected["windows"]
+    if isinstance(windows, dict) and windows.get("kind") == "window_analysis":
+        selected["windows"] = {"rcc_main_term_unit": "st_R", **windows}
     # History validation checks each digest against its own effective request.
     # Recipient resource limits are part of that identity.
     if selected["epsilon_scan"]:

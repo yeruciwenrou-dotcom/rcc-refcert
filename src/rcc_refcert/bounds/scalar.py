@@ -8,7 +8,14 @@ note for the trusted arithmetic contract. No global Decimal context is changed.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_EVEN, Context, Decimal
+from decimal import (
+    ROUND_CEILING,
+    ROUND_FLOOR,
+    ROUND_HALF_EVEN,
+    Context,
+    Decimal,
+    localcontext,
+)
 from fractions import Fraction
 from functools import lru_cache
 from math import isqrt
@@ -34,7 +41,7 @@ class BudgetError(InputError):
 def rational(value: Scalar, name: str = "value") -> Fraction:
     if isinstance(value, (bool, float)):
         raise InputError(
-            f"{name}: use an exact integer, decimal string, or fraction string; floats are not silently reinterpreted"
+            f"{name}: use an exact integer, a decimal string, or a fraction string"
         )
     if not isinstance(value, (str, int, Fraction, Decimal)):
         raise InputError(f"{name}: unsupported scalar type")
@@ -249,3 +256,31 @@ def invert_canonical(
 
 def ceil_fraction(q: Fraction) -> int:
     return -((-q.numerator) // q.denominator)
+
+
+def signed_margin_text(margin: Fraction, *, places: int = 6) -> str:
+    """Print a percentage-point margin without erasing its exact sign at zero."""
+    if margin == 0:
+        return "0 (exact)"
+    percent = 100 * margin
+    if abs(percent) < Fraction(1, 1000000):
+        with localcontext() as ctx:
+            ctx.prec = 7
+            return format(
+                Decimal(percent.numerator) / Decimal(percent.denominator), "+.5E"
+            )
+    precision = 6 if abs(percent) < Fraction(1, 10**places) else places
+    return f"{float(percent):+.{precision}f}"
+
+
+def response_percent_label(value, digits=4):
+    """Keep the distinction between an interior probability and an exact endpoint."""
+    percent = 100 * Fraction(value)
+    if percent in (0, 100):
+        return str(percent)
+    for precision in range(digits, max(10, digits) + 1):
+        label = decimal_string(percent, precision, ROUND_HALF_EVEN)
+        if Fraction(label) < 100:
+            return label
+    gap = decimal_string(100 - percent, digits, ROUND_HALF_EVEN)
+    return f"100 − {gap}"

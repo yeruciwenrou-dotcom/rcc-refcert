@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "rcc-refcert"
 dynamic = ["version"]
 description = "Compute rigorous lower bounds on optimal quantum circuit complexity from final-state data, compare preparation costs and map complexity across subsystems"
-readme = "README.md"
+readme = "docs/PYPI.md"
 requires-python = ">=3.10"
 license = "MIT AND CC-BY-4.0"
 license-files = ["LICENSE", "LICENSES/CC-BY-4.0.txt", "NOTICE.md"]
@@ -14,6 +14,7 @@ authors = [
   {name = "HongZheng Liu"},
   {name = "YiNuo Tian"},
   {name = "Zhiyue Wu"},
+  {name = "Jianqun Cheng"},
 ]
 keywords = [
   "quantum physics",
@@ -45,8 +46,8 @@ dependencies = [
 ]
 
 [project.urls]
-Documentation = "https://github.com/yeruciwenrou-dotcom/rcc-refcert/tree/v0.4.0#readme"
-Changelog = "https://github.com/yeruciwenrou-dotcom/rcc-refcert/blob/v0.4.0/CHANGELOG.md#040"
+Documentation = "https://github.com/yeruciwenrou-dotcom/rcc-refcert/#readme"
+Changelog = "https://github.com/yeruciwenrou-dotcom/rcc-refcert/blob/HEAD/CHANGELOG.md"
 Paper = "https://arxiv.org/abs/2509.18205"
 Repository = "https://github.com/yeruciwenrou-dotcom/rcc-refcert"
 
@@ -74,7 +75,7 @@ version = {attr = "rcc_refcert._version.__version__"}
 rcc_refcert = ["reference_data/*.json", "reference_data/*.md", "bounds/data/*.json", "bundle_data/*.json", "workflows/data/*.json"]
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["src", "."]
 testpaths = ["tests"]
 addopts = "-q"
 

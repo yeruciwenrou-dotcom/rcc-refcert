@@ -1,4 +1,4 @@
-"""Prepare, independently verify, and share a two-phase qubit model.
+"""Verify a reference bound for a qubit that alternates between damping and pumping.
 
 Run with the current source installed:
     python examples/custom_model_workflow.py --bundle alternating.rccbundle

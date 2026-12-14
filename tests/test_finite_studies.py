@@ -367,7 +367,7 @@ def test_study_report_and_csv_keep_observation_and_model_sources():
 
 @pytest.mark.parametrize("workflow,fmt", [("study", "text"), ("window", "markdown")])
 def test_failed_optional_deliveries_leave_scientific_results_visible(
-    tmp_path, capsys, workflow, fmt
+    tmp_path, capsys, workflow, fmt, failed_delivery
 ):
     from rcc_refcert.workflows import load_workflow_template
 
@@ -388,7 +388,7 @@ def test_failed_optional_deliveries_leave_scientific_results_visible(
                 "--format",
                 fmt,
                 "--csv",
-                str(source / "table.csv"),
+                str(failed_delivery / "table.csv"),
                 "--bundle",
                 str(archive),
             ]
@@ -408,7 +408,7 @@ def test_failed_optional_deliveries_leave_scientific_results_visible(
                 "--format",
                 fmt,
                 "--bundle",
-                str(source / "receipt.rccbundle"),
+                str(failed_delivery / "receipt.rccbundle"),
             ]
         )
         == 1
@@ -579,7 +579,7 @@ def test_twelve_cycle_target_reaches_six_slots_and_preserves_historical_replay(
 
 @pytest.mark.parametrize("fmt", ["text", "markdown", "json"])
 def test_failed_main_report_keeps_results_and_successful_deliveries(
-    tmp_path, capsys, fmt
+    tmp_path, capsys, fmt, failed_delivery
 ):
     source = tmp_path / "request.json"
     source.write_text(json.dumps(study_template("cluster", noise="1/4")))
@@ -590,7 +590,7 @@ def test_failed_main_report_keeps_results_and_successful_deliveries(
             [
                 *args,
                 "--output",
-                str(source / "report"),
+                str(failed_delivery / "report"),
                 "--csv",
                 str(csv),
                 "--bundle",

@@ -37,7 +37,9 @@ def test_genuine_020_bundle_is_preserved_and_reverified(name):
     assert path.read_bytes() == before
 
 
-def test_scalar_counts_report_failure_keeps_the_reproducible_bundle(tmp_path, capsys):
+def test_scalar_counts_report_failure_keeps_the_reproducible_bundle(
+    tmp_path, capsys, failed_delivery
+):
     from rcc_refcert.bounds import load_template
 
     source = tmp_path / "effect.json"
@@ -45,7 +47,16 @@ def test_scalar_counts_report_failure_keeps_the_reproducible_bundle(tmp_path, ca
     archive = tmp_path / "effect.rccbundle"
     base = ["bound", "counts", str(source), "--format", "json"]
     assert (
-        main([*base, "--bundle", str(archive), "--output", str(source / "report")]) == 1
+        main(
+            [
+                *base,
+                "--bundle",
+                str(archive),
+                "--output",
+                str(failed_delivery / "report"),
+            ]
+        )
+        == 1
     )
     streams = capsys.readouterr()
     result = json.loads(streams.out)
@@ -481,3 +492,24 @@ def test_bound_output_protection_and_cost_trajectory_files(tmp_path):
         global_values["target-program:2"]
     )
     assert len(global_values) == 16 and len(rows) == 64
+
+
+def test_unusable_output_is_rejected_before_bound_calculation(tmp_path, monkeypatch):
+    from rcc_refcert.bounds import cli as bound_cli
+    from rcc_refcert.bounds import load_template
+
+    request = tmp_path / "input.json"
+    request.write_text(json.dumps(load_template("task-counts")))
+
+    def premature(*args, **kwargs):
+        pytest.fail("calculation started before destination validation")
+
+    monkeypatch.setattr(bound_cli, "bound_from_counts", premature)
+    for option, path in [
+        ("--plot", "plot.jpg"),
+        ("--bundle", "input.json/out"),
+        ("--output", "."),
+    ]:
+        assert (
+            main(["bound", "counts", str(request), option, str(tmp_path / path)]) == 2
+        )

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 
+from ._build_identity import REVISION
 from ._version import __version__
 
 REPOSITORY_URL = "https://github.com/yeruciwenrou-dotcom/rcc-refcert"
@@ -24,8 +25,10 @@ def validate_source_revision(source_revision: str | None) -> str | None:
 
 
 def source_revision_from_environment() -> str | None:
-    """Read an explicitly supplied tested revision without inspecting the cwd."""
+    """Use the stamped distribution commit, or the tested revision of a checkout."""
 
+    if len(REVISION) == 40:
+        return validate_source_revision(REVISION)
     return validate_source_revision(os.environ.get(SOURCE_REVISION_ENV))
 
 

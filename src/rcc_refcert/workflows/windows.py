@@ -6,6 +6,7 @@ import csv
 import io
 import math
 import os
+import re
 import tempfile
 import uuid
 from fractions import Fraction
@@ -209,7 +210,11 @@ def analyze_windows(request, *, limits=None):
     """Measure global and subsystem RCC for states on the declared reference scale."""
     from .api import producer
     from .pvm import REQUEST, analyze_pvm_windows
+    from .reference_series import REQUEST as SERIES_REQUEST
+    from .reference_series import analyze_reference
 
+    if isinstance(request, dict) and request.get("schema") == SERIES_REQUEST:
+        return analyze_reference(request, limits=limits)
     if isinstance(request, dict) and request.get("schema") == REQUEST:
         return analyze_pvm_windows(request, limits=limits)
 
@@ -291,6 +296,7 @@ def analyze_windows(request, *, limits=None):
         "effective_request": effective,
         "digests": {"request": digest(effective)},
         "reference": scale,
+        "rcc_main_term_unit": "st_R",
         "execution": {
             "state": "partial" if limited or unresolved else "completed",
             "reason": "resource_limited"
@@ -384,6 +390,8 @@ def _close(a, b, tolerance=1e-10):
 
 
 def check_window_history(history, *, limits):
+    if history.get("rcc_main_term_unit", "st_R") != "st_R":
+        raise InputError("history: expected rcc_main_term_unit to be st_R")
     _, effective, states, scale, _ = normalize_window_request(
         history["effective_request"], limits=limits
     )
@@ -504,8 +512,15 @@ def window_report_lines(result, *, details=False):
     if result["decision"] != "window_analysis":
         lines.append(f"Decision: {_decision_label(result['decision'])}")
     lines += [
-        f"Reference: uniform product support; Gamma={ref['gamma_exact']}; g_R={_window_bits(ref['g_bits'])} per atomic slot",
-        "C is the state-side RCC reading in st_R (1 st_R = g_R bits).",
+        (
+            f"The reference is uniform on the declared product support. Each atomic slot "
+            f"offers Gamma={ref['gamma_exact']} action classes, giving a bandwidth of "
+            f"g_R={_window_bits(ref['g_bits'])} per slot."
+        ),
+        (
+            "For each subsystem A, C = [log2(d_A) - S(rho_A)] / g_R is the "
+            "entropy deficit relative to the uniform state, expressed in st_R."
+        ),
     ]
     records = {record["id"]: record for record in result["effective_request"]["states"]}
     for profile in result["profiles"]:
@@ -540,14 +555,11 @@ def window_report_lines(result, *, details=False):
                 f"  Correlation contribution ({left} | {right}): {_window_number(profile['partition']['total_correlation_scaled'])} st_R"
             )
             lines.append(
-                f"  Total correlation: {_window_bits(profile['partition']['total_correlation_bits'])}"
+                f"  Total correlation (mutual information): {_window_bits(profile['partition']['total_correlation_bits'])}"
             )
         if details:
             lines.append(f"  State identity: {profile['state_digest']}")
     lines.append(f"Scale source: {ref['source']}")
-    lines.append(
-        "For each subsystem A, C = [log2(d_A) - S(rho_A)] / g_R. Entropies are in bits."
-    )
     if details:
         lines.append(
             "Entropies use binary64 logarithms. Values below 1e-12 in magnitude display as ~0. JSON and CSV retain the original values."
@@ -567,6 +579,10 @@ def export_window_files(result, *, csv_path=None, plot_path=None, overwrite=Fals
 
     if csv_path is not None and plot_path is not None:
         validate_output_paths((), (csv_path, plot_path))
+    if result.get("kind") == "reference_analysis":
+        from .reference_exports import export_reference_series
+
+        return export_reference_series(result, csv_path, plot_path, overwrite)
     if result.get("kind") == "pvm_windows":
         from .pvm_render import export_pvm
 
@@ -677,7 +693,7 @@ def export_window_files(result, *, csv_path=None, plot_path=None, overwrite=Fals
                 label.set_parse_math(False)
         panels[-1, 0].set_xlabel("Preparation step")
         fig.supylabel(f"State-side RCC contribution ({calibration})")
-        fig.suptitle("Complexity through the preparation", fontweight="bold")
+        fig.suptitle("Subsystem RCC during preparation", fontweight="bold")
     else:
         colors = {
             "global": "#233858",
@@ -721,10 +737,27 @@ def window_figure(result, plot_path, row_count):
     if row_count > 128:
         result["execution"] = {"state": "partial", "reason": "optional_plot_row_limit"}
         return
-    fig = Figure(figsize=(8, max(3, 0.3 * row_count + 1)), layout="constrained")
+    fig = Figure(figsize=(7.6, max(3, 0.3 * row_count + 1)), layout="constrained")
     FigureCanvasAgg(fig)
     ax = fig.subplots()
     return fig, ax
+
+
+# Matplotlib stores glyph outlines in FreeType units (64 per point).
+# Some SVG readers lose the scale on a path referenced through <use>.
+# Match only the backend's coordinate-only glyph paths, leaving arcs,
+# other transforms, embedded text and the rest of the document intact.
+_GLYPH_PATH = re.compile(
+    rb'(<path id="[^"\n]+" d=")([MLQCZz0-9.,+\s-]+)" transform="scale\(0\.015625\)"(?=\s*/>)'
+)
+_COORDINATE = re.compile(rb"[-+]?(?:\d+\.?\d*|\.\d+)")
+
+
+def _inline_glyph_scale(match):
+    def scaled(number):
+        return str(float(number[0]) / 64).encode("ascii")
+
+    return match[1] + _COORDINATE.sub(scaled, match[2]) + b'"'
 
 
 def save_window_figure(fig, plot_path, overwrite):
@@ -736,6 +769,11 @@ def save_window_figure(fig, plot_path, overwrite):
     os.close(fd)
     try:
         fig.savefig(temporary)
+        if destination.suffix.lower() == ".svg":
+            svg = Path(temporary)
+            data, count = _GLYPH_PATH.subn(_inline_glyph_scale, svg.read_bytes())
+            if count:
+                svg.write_bytes(data)
         if overwrite:
             os.replace(temporary, destination)
         else:

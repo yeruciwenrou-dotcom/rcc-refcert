@@ -1,15 +1,25 @@
 # Research with finite measurement data
 
-For a noisy six-qubit cluster state, two local stabilizer settings can certify
-a preparation cost that computational-basis counts cannot resolve at the same
-total shot count. In three-qubit cooling, the final bath refresh preserves
-the target qubit's polarization while changing the full state. Joint counts
-let you follow the target, bath and correlation contributions through that
-step.
+This guide walks through two finite-shot research studies, a
+[noisy six-qubit cluster state](#six-qubit-cluster-state) and
+[three-qubit algorithmic cooling](#three-qubit-algorithmic-cooling), and shows
+how to [import your own counts or Qiskit readouts](#your-counts-and-qiskit-registers)
+and [verify hardware bit order on published IBM Vigo data](#check-the-mapping-on-a-hardware-file).
 
-Run the examples with your [installed 0.4.0 interpreter](../README.md#install-from-pypi).
+In the cluster study, two local stabilizer settings certify a preparation cost
+that computational-basis counts cannot resolve at the same total shot count.
+In the cooling study, the final bath refresh preserves the target qubit's
+polarization while changing the full state, and joint counts track the target,
+bath, and correlation contributions through that step.
+
+Run the examples with your [installed RefCert interpreter](../README.md#install).
 The installation guide also covers Windows shell commands.
 Choose a fresh output name for a second analysis.
+
+For a hardware study, [choose a comparison](EXPERIMENTAL_METHODS.md#choose-a-comparison-that-answers-the-question)
+before collecting data. Record the settings that belong to the same
+preparation and which events share shots. The examples below use synthetic
+counts unless a hardware source is named.
 
 ## Six-qubit cluster state
 
@@ -36,27 +46,35 @@ survive:
 
 ```sh
 python -m rcc_refcert study template cluster --noise 1/20 --shots 10 > cluster-10.json
-python -m rcc_refcert study analyze cluster-10.json --csv cluster-10.csv --bundle cluster-10.rccbundle
+python -m rcc_refcert study analyze cluster-10.json \
+  --csv cluster-10.csv --bundle cluster-10.rccbundle
 ```
 
 With edges 01, 12, 34, 45, 03, 14, 25, the stabilizers are
 $K_i=X_i\prod_{j\sim i}Z_j$. Read X on sites 0, 2, 4 for A and on
 sites 1, 3, 5 for B, reading Z on the other sites. An outcome passes if
 each measured stabilizer has even parity. The color projectors commute.
-Their product is the rank-one graph projector, so its occupation is at
-least $\max(0,p_{A,L}+p_{B,L}-1)$. Both endpoints refer to the same prepared
-state. Applying the paper's fixed-effect bound to this occupation and its
-reference response $1/64$ gives at least 5.33856 one-shot bits at tolerance
-0.05. The witness uses the same two statistical events as the color tests.
-[Paper, IV.2–IV.4](https://arxiv.org/html/2509.18205v4)
+Their product is the rank-one graph projector ($P_G = P_A P_B \ge P_A + P_B - I$).
+Given one-sided lower confidence endpoints $p_{A,L}$ and $p_{B,L}$ for the
+color-A and color-B passing probabilities on the same prepared state, the
+graph-state occupation is at least $\max(0,p_{A,L}+p_{B,L}-1)$ on their joint
+coverage event. The intersection uses the same two events as the color tests.
+Its reference probability is $1/64$.
+
+With **10,000 shots per color** and tolerance 0.05, the fixed-effect bound
+on the intersection gives 5.33856 bits of one-shot information and rules
+out preparations using fewer than two slots. With **10 shots per color**,
+the intersection bound drops to zero. Either color alone still gives
+1.42353 bits, enough to certify a lower bound of one slot.
+[RCC paper, IV.2–IV.4](https://arxiv.org/html/2509.18205v4#S4.SS2)
 · [Graph-state coloring measurements](https://arxiv.org/abs/1806.05565)
 
 The two predeclared binary tests have 99% joint coverage by default.
 The complete color histograms form a second 99% analysis from the same
 counts, and the separate Z acquisition forms a third 99% analysis.
 A simultaneous statement covering all three strategies has coverage at least
-97% by the union bound, without assuming statistical independence. The
-model predicts color and graph occupations of $(1-q)^3$ and $(1-q)^6$.
+97% by the union bound, without assuming statistical independence. For per-qubit phase-flip probability $q$, the model predicts color and graph
+occupations of $(1-q)^3$ and $(1-q)^6$.
 The templates round the predicted outcome frequencies to integer counts.
 
 At noise `1/4`, each color still certifies at least one slot, while their
@@ -67,7 +85,7 @@ includes the full histograms at 97%. The CSV lists the same witnesses and events
 
 ### Cluster model
 
-The declared input and reference are $I/64$. At each slot the controller
+The declared input and reference are $\sigma = I/64$. At each slot the controller
 selects from twelve addressed resets to 0 or 1, six H gates, seven CZ gates
 on the grid, six addressed phase-flip channels with declared probability
 $q>0$, and one halt. Each costs one slot. The code uses five bits per slot
@@ -87,6 +105,41 @@ feasible upper bound on the same preparation cost. At zero noise the six
 phase-flip operations coincide and the template uses only the five-bit
 observation scale.
 
+### Full spectrum comparison
+
+The two local settings certify the same integer lower bound as the full
+spectrum. To reproduce the spectral result, use the default `cluster.json`
+above. Independent phase flips with probability $q=1/20$ give each
+six-bit error pattern of weight $w$ an eigenvalue $q^w(1-q)^{6-w}$.
+The 64 patterns label orthogonal graph-basis states.
+
+```python
+import json
+from fractions import Fraction
+from pathlib import Path
+
+study = json.loads(Path("cluster.json").read_text(encoding="utf-8"))
+q = Fraction(study["parameters"]["noise"])
+spectrum = [q**w * (1 - q) ** (6 - w) for w in map(int.bit_count, range(64))]
+request = {
+    "task": {
+        "model": study["process_model"],
+        "target": {
+            "id": study["acquisitions"]["A"]["protocol"]["state_id"],
+            "epsilon": study["epsilon"],
+            "metric": "normalized_trace_distance",
+        },
+    },
+    "spectrum": [str(p) for p in sorted(spectrum, reverse=True)],
+}
+Path("cluster-spectrum.json").write_text(json.dumps(request), encoding="utf-8")
+```
+
+Run `python -m rcc_refcert bound spectrum cluster-spectrum.json`.
+At tolerance `1/20`, the full spectrum gives **5.45437 bits** and the
+two-color measurement gives **5.33856 bits**. Both exceed the five bits
+available in one slot, certifying **at least two slots**.
+
 ## Three-qubit algorithmic cooling
 
 How much polarization does a further cycle buy, and is that cycle necessary
@@ -96,8 +149,9 @@ slot. Observe the target qubit jointly with the bath immediately after the
 last compression as well as after the final refresh.
 
 ```sh
-python -m rcc_refcert study template cooling --bath 9/10 --cycles 3 > cooling.json
-python -m rcc_refcert study analyze cooling.json --format json --output cooling-report.json --bundle cooling.rccbundle
+python -m rcc_refcert study template cooling --bath 9/10 --cycles 3 > cooling-study.json
+python -m rcc_refcert study analyze cooling-study.json \
+  --format json --output cooling-report.json --bundle cooling.rccbundle
 python -m rcc_refcert bundle verify cooling.rccbundle
 ```
 
@@ -155,6 +209,9 @@ preserves target polarization and where the bath correlations are removed.
 
 ## Your counts and Qiskit registers
 
+For a joint histogram per hardware task, [import the counts from CSV](AGENT_GUIDE.md#test-a-budget-with-task-counts).
+For Qiskit counts, [check the bit order and register mapping](#check-the-mapping-on-a-hardware-file) before analysis.
+
 For cluster measurements, keep the [cluster model](#cluster-model) when
 its controls, reference and slot costs describe the preparation you want to
 study. To report state-side information from the counts alone, set
@@ -167,9 +224,17 @@ The [model guide](CUSTOM_MODELS.md) shows how to construct the model.
 
 A request contains the raw counts, their origin, a source, and each
 acquisition's protocol. Specify the fixed shot count and measurement before
-sampling. Generate templates at other budgets with `--shots`. To change
-wiring or dataset names, edit the protocol, keeping the expected measurement,
-physical axes and prepared state, then freeze the bare object:
+sampling. Generate templates at other budgets with `--shots`. These commands
+extract the protocol for setting A from the cluster template.
+
+```sh
+python -m rcc_refcert study template cluster > cluster-template.json
+python -c "import json; p = json.load(open('cluster-template.json')); print(json.dumps(p['acquisitions']['A']['protocol']))" > protocol.json
+```
+
+For your experiment, edit the wiring and dataset names in `protocol.json`,
+keeping the expected measurement, physical axes and prepared state. Then
+freeze the protocol.
 
 ```sh
 python -m rcc_refcert study prepare-protocol protocol.json > frozen.json
@@ -177,10 +242,11 @@ python -m rcc_refcert study prepare-protocol protocol.json > frozen.json
 
 Use a common `preparation_id` and data origin for settings measured on the same physical preparation. Keep the returned digest with the dataset. Set `data.dataset_id` to the
 protocol's ID, `data.origin` to `observed_counts` or `simulation`, and
-`data.source` to the run and measurement record. Replace `data.outcomes`
-with a count dictionary or list of joint shot strings (optionally wrapped in
-`{"counts": {...}}` or `{"bitstrings": [...]}`) and preserve
-`data.protocol_sha256`.
+`data.source` to the run and measurement record. Copy the normalized `protocol`
+from `frozen.json` into the acquisition, set `data.protocol_sha256` to its
+returned digest, and replace `data.outcomes` with a count dictionary or list of
+joint shot strings (optionally wrapped in `{"counts": {...}}` or
+`{"bitstrings": [...]}`).
 
 Register groups in a count string follow the **displayed left-to-right**
 order in `layout.registers`. Within each register, `bits_lsb_first` lists
@@ -192,7 +258,10 @@ Separately aggregated register counts lose their joint information.
 
 ```python
 from rcc_refcert.workflows import (
-    import_readout, prepare_study_protocol, qiskit_readout, study_template,
+    import_readout,
+    prepare_study_protocol,
+    qiskit_readout,
+    study_template,
 )
 
 study = study_template("cluster")
@@ -206,9 +275,13 @@ frozen = prepare_study_protocol(protocol)
 # pub_result is one SamplerPubResult from that acquisition.
 raw = qiskit_readout(pub_result, protocol["layout"])
 decoded = import_readout(raw, protocol["layout"])
-entry["data"] = dict(dataset_id=protocol["dataset_id"], source="run-17/color-A",
-                     origin="observed_counts", protocol_sha256=frozen["protocol_sha256"],
-                     outcomes=raw)
+entry["data"] = dict(
+    dataset_id=protocol["dataset_id"],
+    source="run-17/color-A",
+    origin="observed_counts",
+    protocol_sha256=frozen["protocol_sha256"],
+    outcomes=raw,
+)
 # Supply the matching color-B and Z acquisitions from the same preparation.
 ```
 
@@ -240,9 +313,9 @@ histogram, supply both files to the same command:
 python -m rcc_refcert study import-counts my_counts.json my_layout.json
 ```
 
-Proctor et al. published the original pyGSTi record with their quantum
-processor benchmarks. The [source record](../src/rcc_refcert/workflows/data/ibm_vigo_source.json) identifies the
-archive member, row and conversion. [Dataset and license](../NOTICE.md)
+Proctor et al. published the original pyGSTi record with their [quantum
+processor benchmarks](https://doi.org/10.5281/zenodo.5197499). The [source record](../src/rcc_refcert/workflows/data/ibm_vigo_source.json) identifies the
+archive member, row and conversion. [Dataset and license](../NOTICE.md#ibm-vigo-measurement-counts)
 
 ## References
 

@@ -1,17 +1,19 @@
 # Analyze your own finite-control model
 
-Can a model have a valid reference bound even when its local gain test fails?
-In the first example, the toolkit constructs and verifies a certificate for
-a qubit that alternates between damping and pumping. In the second, it uses
-a verified reference bound for a four-qubit reset register to rule out
-preparations costing less than two slots. The target spectrum and a set of
-simulated measurement counts give the same lower bound.
+This guide walks through two runnable Python examples for building custom
+`FiniteControlModel` instances, verifying Bellman–Choi (H.3) and
+reference-potential (H.4) certificates, binding verified constants to
+terminal-state bounds, and sharing results in `.rccbundle` archives.
 
-Both examples use NumPy and the public Python API. You can share the model,
-certificate and results in one bundle for a colleague to recheck. To adapt
-the model to your apparatus, the [model guide](MODEL_GUIDE.md) explains how
-to represent the structure the background supplies and the operations that
-carry a cost.
+In the [first example](#run-the-first-example), a single qubit alternates
+between damping and pumping: the local gain–cost test (H.70) fails, yet a
+global H.3 certificate still verifies a valid reference bound. In the
+[second example](#cyclic-noisy-reset-register), an H.4 certificate supplies a reference bound for a four-qubit
+reset register. Combining it with either the exact target spectrum or
+simulated counts rules out preparations costing fewer than two slots.
+The [exact cost analysis](COST_AND_WINDOWS.md#a-complete-cost-task)
+uses the allowed actions to establish the five-slot optimum.
+Both examples use NumPy and the public Python API. See the [model guide](MODEL_GUIDE.md) for the full construction rules.
 
 For complete-target preparation checks, exact cost intervals and subsystem
 profiles, continue to [preparation costs and complexity profiles](COST_AND_WINDOWS.md). Existing
@@ -28,13 +30,13 @@ these commands from the checkout root:
 .venv/bin/python -m rcc_refcert bundle verify alternating.rccbundle
 ```
 
-Use the [installation instructions](../README.md#install-from-source) for your platform's interpreter. Candidate preparation and complete bundles are available from version 0.2.0.
+On Windows, use `.venv\Scripts\python.exe` for both commands.
 
 The example builds a **Bellman–Choi certificate (H.3)**, a set of matrices
 used to bound the code-weighted sum of terminating outputs relative to the
 reference.
-Expect `candidate_ready` and an H.3 `pass`. The local gain–cost test (H.70)
-deliberately fails; the model can still be certified by H.3.
+Expect `candidate_ready` and an H.3 `pass`. In this model the global H.3
+certificate succeeds even though the local gain–cost test (H.70) fails.
 The second command verifies the saved inputs afresh. Choose an unused
 output filename for each analysis; existing bundles are preserved.
 
@@ -54,9 +56,9 @@ rectangular Kraus operators and direct-sum control blocks.
 
 The alternating model has terminating semidensity
 $\mathrm{diag}(29/46,17/46)$ and analytic minimum reference constant
-$C_*=29/23$. The two local H.70 sums are $1.3$ and $1.1$, so this sufficient
-route fails. A global H.3 certificate still passes. This makes the example a
-useful way to distinguish a failed sufficient test from a failed model.
+$C_*=29/23$. The two local H.70 sums are $1.3$ and $1.1$, both above the
+threshold of one. H.3 takes account of the alternating dynamics and certifies
+a single constant for the full terminating output.
 
 ## Prepare and verify a candidate
 
@@ -94,10 +96,10 @@ upper constant. Here it is approximately `1.26086956534`; the analytic
 $29/23$ is a separate comparison. The saved bundle contains the actual candidate
 and numerical inputs.
 
-The helper covers full-space stable models. A recurrent nonhalting sector can
-make that construction unavailable while a separately supplied Bellman–Choi or
-reference-potential certificate (H.3/H.4) still succeeds. A general automatic solver for those sectors is
-outside this helper's scope.
+The helper constructs a candidate when the full transient space is stable.
+If a recurrent nonhalting sector prevents that construction, the verifier can
+still test a separately supplied Bellman–Choi or reference-potential
+certificate (H.3/H.4).
 
 ## Cyclic noisy-reset register
 
@@ -105,7 +107,8 @@ Run the second example from the checkout:
 
 ```bash
 .venv/bin/python examples/cyclic_reset_workflow.py --bundle cyclic-reset.rccbundle
-.venv/bin/python -m rcc_refcert bundle verify cyclic-reset.rccbundle --output cyclic-reset-verification.json
+.venv/bin/python -m rcc_refcert bundle verify cyclic-reset.rccbundle \
+  --output cyclic-reset-verification.json
 ```
 
 [`cyclic_reset_workflow.py`](../examples/cyclic_reset_workflow.py) declares four
@@ -116,7 +119,7 @@ instruction, including halt, has a two-bit codeword and costs one atomic slot.
 A reset and its rotation form one primitive operation in this model.
 A hardware gate decomposition would define a different cost problem.
 
-The reference and initial state are $I/16$. The complementary resets have a
+The reference and initial state are $\sigma = I/16$. The complementary resets have a
 reference-preserving average. The weighted halting image is $\sigma/4$ and the
 weighted continuation image is $3\sigma/4$. These relations supply the explicit
 reference-potential candidate (H.4) used in the script. Its verifier returns
@@ -129,7 +132,7 @@ The fixed model supplies the external premises recorded in the task:
   action set and one-slot resource rule are fixed before the target. The
   channel average also preserves the reference.
 - **Faithful transcription (TC):** every admitted instruction, including halt, is charged one slot and
-  receives exactly two transcript bits; hence the program length is $2L$.
+  receives exactly two transcript bits; hence an $L$-slot program has length $2L$.
   The complete history domain consists of finite sequences of the three
   continuing actions followed by halt. The final halt codeword delimits the
   program, so no separate length header is needed in this declared syntax.
@@ -140,18 +143,18 @@ The fixed model supplies the external premises recorded in the task:
 
 The target is the fourfold product of $\mathrm{diag}(19/20,1/20)$ at trace
 distance tolerance $1/10$. Its spectrum is supplied as exact rational numbers.
-The counts path uses a clearly labelled synthetic fixture: 815 hits in 1000
+The counts path uses a clearly labeled synthetic fixture: 815 hits in 1,000
 trials for a rank-one projector, with statistical failure budget $0.01$. The
 script binds the numerical constant before freezing that fixture's protocol.
 Real data must retain the actual protocol fixed before acquisition.
 
 Both paths produce an integer lower bound of **two atomic slots**. Four
 reset-0 instructions followed by halt give a feasible five-slot program.
-For this particular model, a separate structural argument proves five slots
-are necessary: fewer than four resets leave a uniform qubit marginal whose
-trace distance from the target marginal is $0.45$. The example demonstrates the
-certificate-to-bound workflow; the [exact gain and candidate workflow](COST_AND_WINDOWS.md#a-complete-cost-task)
-certifies the matching five-slot lower and upper endpoints for this task.
+The [exact gain and candidate workflow](COST_AND_WINDOWS.md#a-complete-cost-task)
+certifies matching five-slot endpoints at tolerance $1/10$. Even at tolerance
+$11/25$, [five slots are necessary](COST_AND_WINDOWS.md#why-five-slots-are-necessary).
+Fewer than four resets leave a uniform qubit marginal at trace distance
+$9/20$ from the target marginal.
 
 ## Adapt the examples to your inputs
 
@@ -240,7 +243,7 @@ The diagnostic reports the propagated error bound and the threshold
 with an explicit `tol=1e-9` accepts a conservative upper constant that includes
 the reserved numerical allowance. At dimension sixteen this candidate needs
 about 3.73 × 10⁻⁹. Alternatively, on that same identity model the Choi envelope
-`J(identity) + np.eye(d*d)/(8*d)` with a proposed constant of 1.25 has enough
+$J(\mathrm{id}) + I_{d^2}/(8d)$ with a proposed constant of 1.25 has enough
 slack to pass at the default tolerance. Choose the proof or tolerance for the
 model at hand. The bound records the verified upper constant, tolerance and
 numerical evidence level.
@@ -250,13 +253,12 @@ numerical evidence level.
 `ComputationLimits` controls the explicit algorithms. H.3 and H.4 direct
 verification and `with_reference_certificate` use a shared certificate
 preflight. The full-space candidate constructor also checks its dense linear
-system. Resource estimates describe the work counted by that route; they do
-not predict total resident memory or elapsed time.
+system. Each estimate counts the matrix elements or operations for that calculation.
+Peak memory and elapsed time also depend on the solver and environment.
 
-This distinction matters even for small registers: the default full-space
-construction exceeds its budget at five qubits, while a compact H.4 candidate
-can remain within its certificate budget. A resource refusal identifies the
-requested calculation, not the validity of the model.
+At five qubits the default budget already stops the full-space construction.
+A compact H.4 certificate for the same model can still fit its verification
+budget.
 
 `resource_estimate` is diagnostic: counts through 256 bits remain integers;
 larger counts are strings reporting their bit length and explicitly omitting

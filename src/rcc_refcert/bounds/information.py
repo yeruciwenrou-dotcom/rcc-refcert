@@ -77,12 +77,10 @@ def spectral_information(
     lam = sorted((rational(v, "spectrum") for v in values), reverse=True)
     if sum(v.denominator.bit_length() for v in lam) > 65536:
         raise BudgetError(
-            "conservative denominator-bit preflight exceeds 65536; this is not the size of the exact result"
+            "the estimated denominator size before exact calculation exceeds the 65536-bit limit"
         )
     if any(v < 0 for v in lam) or sum(lam) != 1:
-        raise InputError(
-            "spectrum must be nonnegative and exactly normalized; no automatic clipping or normalization"
-        )
+        raise InputError("spectrum entries must be nonnegative and sum exactly to one")
     eps = rational(epsilon, "epsilon")
     if not 0 <= eps <= 1:
         raise InputError("epsilon must lie in [0,1]")
@@ -124,15 +122,20 @@ def _hoeffding_estimate_and_radius(
         raise BudgetError("sample count exceeds calculation budget")
     if h > n:
         raise InputError("hits cannot exceed samples")
+    return Fraction(h, n), hoeffding_radius(n, delta)
+
+
+def hoeffding_radius(n: int, delta: Scalar) -> Interval:
+    """Enclose the one-tail Hoeffding radius for independent [0,1] units."""
+    n = require_int(n, "independent units", 1)
     failure = rational(delta, "delta_stat")
     if not 0 < failure < 1:
         raise InputError("delta_stat must lie in (0,1)")
     variance_scale = ln_interval(1 / failure) / Interval.point(2 * n)
-    radius = Interval(
+    return Interval(
         sqrt_interval(variance_scale.lower).lower,
         sqrt_interval(variance_scale.upper).upper,
     )
-    return Fraction(h, n), radius
 
 
 def hoeffding_lower(hits: int, samples: int, delta: Scalar) -> Interval:

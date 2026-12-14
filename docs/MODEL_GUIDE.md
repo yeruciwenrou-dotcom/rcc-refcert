@@ -1,14 +1,19 @@
 # Model guide
 
+This guide shows how to build and audit a `FiniteControlModel` in Python.
+Declare syntax states, physical channels, and reference states, then check
+resource limits, verify H.3 and H.4 certificates, and test the H.6 gain–cost
+condition. The final step turns the model into a reusable reference case.
+
 ## What a model lets you study
 
-A `FiniteControlModel` makes the processes and resource assignments in a
-quantum circuit complexity calculation explicit. Use it to ask how a
-prefix-coded quantum process evolves, what unconditional output its terminating
-programs produce, and how its code lengths compare with local reference
-gain–cost conditions. This makes
-it possible to study state preparation, reset, feedback, and looping control
-under one explicit cost convention.
+A `FiniteControlModel` specifies the physical channels, control flow, and
+code length of each action, letting you compare how much structure each
+operation can generate relative to the reference against its assigned
+cost. For a process with reset, feedback, or loops, follow the branches to
+their terminating outputs and combine them with their physical probabilities.
+The [model worksheet](MODEL_PROOF_OBLIGATION.md) connects those choices to
+the preparation protocol.
 
 The audit shows which actions concentrate output weight most strongly
 relative to the reference and whether their code lengths cover that gain.
@@ -185,8 +190,8 @@ codewords. Unsupported lengths raise `ModelValidationError` or
 By default, an audit permits at most 100,000 enumerated syntax-tree node visits
 across its depth checks, and 1,048,576 complex elements in the combined
 transient and halt matrices. Prefixes that never halt count toward the
-enumeration budget. Matrix counts exclude copies and solver workspace, so the
-budget is an allocation precheck, not a bound on total process memory.
+enumeration budget. The matrix limit counts the arrays before allocation.
+Copies and solver workspace can raise peak memory use above that estimate.
 
 ```python
 from rcc_refcert import ComputationLimits, ResourceLimitError

@@ -198,6 +198,7 @@ def test_source_revision_distinguishes_author_and_recipient(
     proof, tmp_path, monkeypatch
 ):
     model, certificate = proof
+    monkeypatch.setattr("rcc_refcert.metadata.REVISION", "unstamped checkout")
     author, recipient = "1" * 40, "2" * 40
     monkeypatch.setenv("RCC_REFCERT_SOURCE_REVISION", author)
     path = save_analysis_bundle(tmp_path / "revision.rcc", model, certificate)

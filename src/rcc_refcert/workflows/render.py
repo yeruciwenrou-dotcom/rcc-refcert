@@ -44,15 +44,15 @@ def render_probe(entry, *, width=80):
         f"Default parameters: {parameters}",
         f"Windows: {windows}",
         (
-            "Readouts: state-side complexity C = deficit / log2(Gamma) in st_R; "
-            "correlation contribution I(A:B) / log2(Gamma) in st_R. "
-            "Entropy, deficit and total correlation are also reported in bits."
+            "Dividing the entropy deficit by log2(Gamma) gives the state-side "
+            "complexity C in st_R. Across a partition A | B, the correlation "
+            "contribution is I(A:B) / log2(Gamma) in the same units."
         ),
         "",
         "Expected results at the default parameters:",
     ]
     for key, value in entry["expected_checks"].items():
-        label = key.replace("_", " ")
+        label = key.replace("_", " ").replace("ghz", "GHZ")
         lines.append(
             f"  {label[0].upper() + label[1:]}: {json.dumps(value, ensure_ascii=False)}"
         )
@@ -115,6 +115,13 @@ def density_check_lines(diagnostic, details):
             "the strict check found a discrepancy within the numerical tolerance. "
             "To analyze a corrected copy, select roundoff_only and set a repair budget"
         )
+    if reason == "roundoff correction exceeds repair_budget":
+        required = diagnostic["perturbation_trace_norm_half"]
+        budget = diagnostic["policy"]["repair_budget"]
+        amount, limit = f"{required:.6g}", f"{budget:.6g}"
+        if amount == limit:
+            amount, limit = repr(required), repr(budget)
+        reason = f"required correction {amount} exceeds the repair budget of {limit}"
     lines = [reason]
     if details and "trace_error" in diagnostic:
         policy = diagnostic["policy"]
@@ -126,7 +133,10 @@ def density_check_lines(diagnostic, details):
         lines.append(
             "Check the normalization, Hermiticity and positivity of the input matrix."
         )
-        if "perturbation_trace_norm_half" in diagnostic:
+        if (
+            "perturbation_trace_norm_half" in diagnostic
+            and diagnostic.get("reason") != "roundoff correction exceeds repair_budget"
+        ):
             lines.append(
                 f"Required correction {diagnostic['perturbation_trace_norm_half']:.6g}, "
                 f"declared repair budget {policy['repair_budget']:.6g}."
@@ -156,6 +166,13 @@ def render_workflow_result(result, *, format="text", details=False, width=80):
     if format not in {"text", "markdown"}:
         raise InputError("format: choose text, json or markdown")
     validate_width(width)
+    if result.get("kind") == "reference_analysis":
+        from .reference_series import render_reference
+
+        lines = render_reference(result, details=details).splitlines()
+        return _format_report(
+            lines + _delivery_lines(result), format, width, break_long_words=False
+        )
     if result.get("kind") in ("finite_study", "pvm_windows"):
         if result["kind"] == "finite_study":
             from .studies import render_study as render_measurement
@@ -172,6 +189,7 @@ def render_workflow_result(result, *, format="text", details=False, width=80):
             else "The preparation tasks or tolerances differ. Each result is shown separately.",
         ]
         lines.append("Cost unit: atomic slots, including halt.")
+        lines.append("Each row uses only the evidence supplied for that run.")
         if result["comparable_task"]:
             lines.append(_comparison_task(result["rows"][0]))
         for row in result["rows"]:
@@ -218,16 +236,23 @@ def render_workflow_result(result, *, format="text", details=False, width=80):
                 )
     elif result["kind"] == "cost_analysis":
         cost = result["cost"]
-        lines = [
-            "RCC preparation-cost analysis",
-            f"Model: {result['effective_request']['model']['id']}",
-            f"Decision: {_decision_label(result['decision'])}",
-        ]
+        model_id = result["effective_request"]["model"]["id"]
+        lines = [f"RCC preparation cost in model {model_id}"]
+        provenance = result["effective_request"]["target"].get("provenance", {})
+        if provenance.get("source"):
+            lines.append(f"Full target: {provenance['source']}")
+        lines.append(f"Target trace-distance tolerance: {cost['epsilon_exact']}")
         if cost["interval_slots"] is not None:
+            lower, upper = cost["interval_slots"]
             lines.append(
-                f"Cost interval: [{cost['lower_bound_slots']}, {cost['upper_bound_slots']}] atomic slots (halt included)"
+                f"Certified interval for the optimal preparation cost: [{lower}, {upper}] "
+                "atomic slots, including halt."
             )
         elif cost["decision"] != "numerical_analysis":
+            if cost["decision"] == "evidence_conflict":
+                lines.append(
+                    "The lower bound exceeds the supplied upper bound. The evidence does not establish a cost interval."
+                )
             lower = cost["lower_bound_slots"]
             upper = cost["upper_bound_slots"]
             lines.append(
@@ -240,18 +265,21 @@ def render_workflow_result(result, *, format="text", details=False, width=80):
                 if upper is None
                 else f"Feasible upper bound: {upper} atomic {_slot_unit(upper)}"
             )
-        lines.append(f"Target trace-distance tolerance: {cost['epsilon_exact']}")
         target_check = (result.get("diagnostics") or {}).get("target")
         if target_check and target_check["outcome"] != "pass":
             reason, *checks = density_check_lines(target_check, details)
             lines.append(f"Target density matrix: {reason}.")
             lines.extend("  " + check for check in checks)
         gap = cost["additive_overhead_upper"]
-        if gap is not None:
+        if gap == 0 and cost.get("upper_witness_ids"):
             lines.append(
-                "Best supplied candidate attains the optimum."
-                if gap == 0
-                else f"The best supplied program costs at most {gap} {_slot_unit(gap)} more than the optimum."
+                "Programs attaining the optimum: "
+                + ", ".join(cost["upper_witness_ids"])
+                + "."
+            )
+        elif gap:
+            lines.append(
+                f"The best supplied program costs at most {gap} {_slot_unit(gap)} more than the optimum."
             )
         selection = result.get("gain_selection")
         if selection:
@@ -274,30 +302,55 @@ def render_workflow_result(result, *, format="text", details=False, width=80):
             if c["legality"] != "pass":
                 lines.append(f"  {c['id']}: invalid program; {c['error']}")
             else:
-                distance = (
-                    c["trace_distance_exact"]
-                    if c["evidence"] == "exact_rational"
-                    else (
-                        "unresolved"
-                        if c["trace_distance_numeric"] is None
-                        else f"{c['trace_distance_numeric']:.10g}"
-                    )
-                )
-                status = (
-                    ("met" if c["target_satisfied"] else "not met")
-                    if c["evidence"] == "exact_rational"
-                    else c["numerical_target_status"].replace("_", " ") + " (numerical)"
-                )
                 slots = c["slots"]
-                lines.append(
-                    f"  {c['id']}: {slots} {_slot_unit(slots)}; trace distance {distance}; target {status}"
+                name = f"  {c['id']}: {slots} {_slot_unit(slots)}"
+                if c["evidence"] == "exact_rational":
+                    status = "met" if c["target_satisfied"] else "not met"
+                    lines.append(
+                        f"{name}, trace distance {c['trace_distance_exact']}, tolerance {status}."
+                    )
+                    continue
+                output_check = c.get("output_diagnostics")
+                status = c["numerical_target_status"]
+                if output_check and output_check["outcome"] != "pass":
+                    reason, *checks = density_check_lines(output_check, details)
+                    lines.append(f"  {c['id']} output density matrix: {reason}.")
+                    lines.extend("    " + check for check in checks)
+                elif (
+                    status == "unresolved"
+                    and output_check
+                    and target_check
+                    and target_check["outcome"] == "pass"
+                    and c.get("comparison_tolerance") is not None
+                ):
+                    lines.append(
+                        f"  {c['id']}: the distance is within the numerical comparison "
+                        f"threshold ({c['comparison_tolerance']:.6g}) of the requested tolerance."
+                    )
+                estimate = c["trace_distance_numeric"]
+                distance = "unavailable" if estimate is None else f"{estimate:.10g}"
+                label = (
+                    "tolerance unresolved"
+                    if status == "unresolved"
+                    else status.replace("_", " ")
                 )
+                lines.append(f"{name}, estimated trace distance {distance}, {label}.")
         if result["epsilon_scan"]:
             lines.append("Tolerance scan:")
             for point in result["epsilon_scan"]:
                 c = point["cost"]
+                lower = c["lower_bound_slots"]
+                upper = c["upper_bound_slots"]
+                lower_text = (
+                    "no lower bound established" if lower is None else f"lower={lower}"
+                )
+                upper_text = (
+                    "no feasible upper bound established"
+                    if upper is None
+                    else f"upper={upper}"
+                )
                 lines.append(
-                    f"  epsilon={point['epsilon_exact']}: lower={c['lower_bound_slots']}, upper={c['upper_bound_slots']}; {_decision_label(c['decision'])}"
+                    f"  epsilon={point['epsilon_exact']}: {lower_text}, {upper_text}; {_decision_label(c['decision'])}"
                 )
         if details and result["gain_bound"] is not None:
             lines.extend(

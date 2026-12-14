@@ -1,4 +1,4 @@
-"""Fixed binary effect on target and reference, RCC V4 C.15–17 and D.46."""
+"""Fixed binary effect on target and reference, RCC manuscript version 4, C.15–C.17 and D.46."""
 
 from __future__ import annotations
 
@@ -480,7 +480,7 @@ def validate_effect_record(record, request=None):
 
 _DIAGNOSTICS = {
     "eta_plus_radius_must_be_less_than_one": "eta plus the smoothing radius must be below one",
-    "sampling_margin_exhausted": "the target lower endpoint does not exceed the smoothing radius",
+    "sampling_margin_exhausted": "the target lower endpoint is at or below the smoothing radius",
     "zero_reference_requires_support_assessment": "a deterministic zero reference requires a support assessment",
     "zero_effect_on_ideal_support": "the effect vanishes on the declared ideal support",
     "target_hits_incompatible_with_zero_effect": "target hits conflict with a zero effect on the declared ideal support",
@@ -505,7 +505,7 @@ def render_effect_record(record, *, details=False):
         )
     if cost is not None:
         lines.append(
-            f"Continuous lower bound: {decimal_string(Fraction(cost['lower_bound_slots']), 8)} atomic slots"
+            f"Every preparation reaching the target within tolerance in this model costs at least {decimal_string(Fraction(cost['lower_bound_slots']), 8)} atomic slots."
         )
         if cost["integer_lower_bound_slots"] is not None:
             lines.append(
@@ -525,7 +525,7 @@ def render_effect_record(record, *, details=False):
         and not record["support_diagnostic"]
     ):
         lines.append(
-            "To bound the preparation cost, supply the preparation model and target tolerance."
+            "To bound the optimal preparation cost, supply the preparation model and the target tolerance."
         )
     elif record["support_diagnostic"] == "empty_readout_preimage":
         if a is None and b is None:
@@ -546,6 +546,9 @@ def render_effect_record(record, *, details=False):
             )
         )
     lines.append(
+        f"Joint sampling coverage is at least {probability_text(record['coverage']['coverage_at_least_exact'])}."
+    )
+    lines.append(
         f"Fixed effect {p['effect']['id']} | target {p['target']['state_id']} | reference {p['reference']['state_id']}"
     )
     if a is not None:
@@ -561,9 +564,6 @@ def render_effect_record(record, *, details=False):
         lines.append(
             f"Reference response <= {decimal_string(Fraction(b), 8, ROUND_CEILING)} ({source})"
         )
-    lines.append(
-        f"Joint sampling coverage is at least {probability_text(record['coverage']['coverage_at_least_exact'])}."
-    )
     if request.get("task"):
         task = request["task"]
         lines.append(

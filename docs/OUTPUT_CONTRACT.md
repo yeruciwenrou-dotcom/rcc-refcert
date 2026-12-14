@@ -24,38 +24,45 @@ schema `rcc-refcert.paired-reset-lower-bound`, version `3`. It reports the
 model declaration, endpoint gap, lower bound, feasible preparation, exact
 fixed-model optimum, and certificate constants described below.
 
-The `bound spectrum`, `bound counts`, and `bound replay` commands also offer
-text and JSON modes. `bound template` and `bound prepare-protocol` write JSON
-inputs for later commands. Their separate record contract is described
+The `bound spectrum`, `bound counts`, `bound plan`, and `bound plan-tasks` commands offer text and JSON reports.
+Successful `bound template`, `bound prepare-protocol` and `bound replay` runs
+write JSON. For the last two, `--format` selects the format of input and
+calculation errors (text by default). Their record contract is described
 [below](#terminal-state-bound-records). Schema versions identify output formats
 independently of the package version.
 
 ## Producer and source provenance
 
-The reference-command results listed above, the paired-reset result and
-terminal-state bound calculation records carry the software name and package
-version in `producer`. For other commands, read the fields for that output:
+The reference-command results listed above, the paired-reset result, scalar
+bound records (`rcc-refcert.bound-record`, `rcc-refcert.fixed-effect-record`),
+and schema 2, 4, and 5 workflow or study records carry the software name and
+package version in `producer`. For other commands, read the fields for that
+output:
 
 | Output | Identifying fields |
 |---|---|
-| Sampling plan | `rcc-refcert.sampling-plan` v1, with the design goal, power and status |
+| Fixed-sample plan (`bound plan`) | `rcc-refcert.sampling-plan` v1, with the design goal, power and status |
+| Independent-task plan (`bound plan-tasks`) | `rcc-refcert.task-count-plan-result` v1, with the endpoint policy, minimum task count under ideal responses, and target/reference allocations |
+| Task-count observation result (`bound counts`) | `rcc-refcert.task-observation-result` v1–v4, with `request_sha256`, `analysis_state`, `evidence_layer` and `conclusion` (`producer` is recorded in the schema-6 bundle) |
+| State-series reference result (`window analyze`) | `rcc-refcert.reference-analysis-result` v1–v3, with `request_sha256`, `analysis_state`, `numeric_policy` and `frames` (`producer` is recorded in the schema-6 bundle) |
 | Frozen acquisition protocol | Normalized `protocol` and `protocol_sha256`, plus `arm_sha256` for a fixed effect |
 | Terminal-state scalar replay | `rcc-refcert.replay` v2 for spectra or fixed projectors, v3 for fixed effects, with `matches` and the input digest |
 | Terminal-state input or calculation error | `rcc-refcert.bound-error` v2, with the analysis state and message |
 
-A fresh reference-command or paired-reset result also
-carries `provenance.repository` and `provenance.tested_revision` when
-`RCC_REFCERT_SOURCE_REVISION` supplies a full 40-character Git commit. CI sets
-that variable to the exact tree tested by the workflow. Local runs without a
-verified source revision omit `provenance` rather than guessing from the
-current directory.
+Wheels and source distributions carry their build commit. It takes precedence
+over `RCC_REFCERT_SOURCE_REVISION`. An unstamped checkout can supply a full
+40-character commit through that variable. Check `rcc-refcert --version` in
+the environment that will run the calculation.
 
-Model-certificate bundles (schema 1) and cost or known-state window bundles
-(schema 2) record the supplied revision in `producer.source_revision`, or
-`null` when none was supplied. Fixed-effect, projective-readout and study
-bundles (schemas 3–5) record the package name and version. When sharing
-these from a checkout, include its commit alongside the bundle. Inspection
-reports the original producer. Verification records the recipient's producer.
+- Fresh reference commands and paired-reset reports include `provenance.repository`
+  and `provenance.tested_revision` when the revision is known. Otherwise they
+  omit `provenance`.
+- Schemas 1, 2 and 6 record `producer.source_revision`, or `null` when unknown.
+  Inspection identifies the original producer. In schema 6 the verification
+  report also retains that producer. Record the verifier's version separately.
+- Schemas 3–5 store the package name and version. Share the commit alongside
+  the bundle.
+
 See [recording the revision](ANALYSIS_BUNDLES.md#record-the-software-revision).
 
 Canonical frozen evidence retains the stable `producer` identity but omits a
@@ -212,12 +219,23 @@ Spectrum and fixed-projector calculations use `rcc-refcert.bound-record`,
 version 2, and the `fresh-run-bound` artifact role. A general fixed-effect
 calculation uses `rcc-refcert.fixed-effect-record`, version 1. A record preserves exact inputs, model declarations, calibration,
 reference treatment, scalar enclosures, source hashes, and producer version.
-`replay` recomputes the same-version scalar result and compares it with the saved record.
+`replay` recomputes the scalar result from the saved input. For a supported public producer release, it compares all fields except the producer version stamp and records both producer and receiver versions.
 
 A completed zero bound exits 0. A report or supporting file that could not be
 delivered exits 1. The scientific report remains available, and standard error
 identifies the affected path. Rejected inputs, unsupported contracts, resource
-limits, replay mismatches and incomplete calculations exit 2.
+limits, replay mismatches and incomplete calculations exit 2 for scalar bounds.
+
+For task-count requests, `bound counts` can exit 0 with `analysis_state` set
+to `partial`. For example, missing probes may leave the observed endpoints
+available while the corrected endpoints remain unknown. Read the coverage
+of each pair of endpoints, the `evidence_layer` and any `physical_transfer`
+decision separately. Delivery failures and resource limits encountered
+while processing a recognized task-count request exit 1. Errors before the
+request is identified, such as an oversized input file, exit 2.
+A successful replay establishes reproducibility of the recorded comparison.
+The assumptions of the physical model still need independent support.
+
 Deterministic spectrum records have no sampling confidence. Counts records
 state the one-sided coverage under the declared sampling model. All process
 bounds use the declared model premises. See
@@ -226,21 +244,30 @@ statistical, and replay contract.
 
 ## Complete analysis bundles
 
-`bundle inspect` checks stored input and result consistency without matrix
-revalidation. `bundle verify` independently checks the saved model and proof,
-then reports fresh numerical evidence and support for historical results. Their
+`bundle inspect` checks the stored records and their input bindings.
+`bundle verify` reruns the calculation for that bundle type. For a model
+certificate it also checks the model and proof matrices. Their
 JSON reports use `rcc-refcert.bundle-inspection` and
 `rcc-refcert.bundle-verification`. The record, archive and verification report each carry their own schema version.
 
-| Calculation | Saved result schema | Bundle / inspect / verify version | Earliest reader |
-|---|---|---:|---|
-| Model certificate, exact spectrum or fixed projector | Certificate with associated `rcc-refcert.bound-record` v2 when present | 1 | 0.2.0 |
-| Preparation cost or known-state window | `rcc-refcert.workflow-result` v1 | 2 | 0.3.0 (0.4.0 for `on_gain_failure`) |
-| Target and reference effect counts | `rcc-refcert.fixed-effect-record` v1 | 3 | 0.4.0 |
-| Complete projective readout | `rcc-refcert.pvm-window-record` v1 | 4 | 0.4.0 |
-| Cluster or cooling study | `rcc-refcert.finite-study-record` v2, also reads v1 | 5 | 0.4.0 |
+| Calculation | Saved result | Bundle schema |
+|---|---|---:|
+| Model certificate, exact spectrum or fixed projector | Certificate and any associated `rcc-refcert.bound-record` v2 | 1 |
+| Preparation cost or known-state window | `rcc-refcert.workflow-result` v1 | 2 |
+| Target and reference effect counts | `rcc-refcert.fixed-effect-record` v1 | 3 |
+| Complete projective readout | `rcc-refcert.pvm-window-record` v1 | 4 |
+| Cluster or cooling study | `rcc-refcert.finite-study-record` | 5 |
+| Task counts or a state series with a reference | `rcc-refcert.task-observation-result` or `rcc-refcert.reference-analysis-result` | 6 |
 
-For a version-1 study, `same_version_replay` checks the author's recorded procedure and `fresh_result` carries the current analysis. In version 2, cluster summaries include the strongest bound, all tied witnesses, the shared events and their joint coverage. Cooling records identify the verified upper-bound program and any budget that stopped the cost search.
+For each bundle type, the inspection and verification reports use the
+same schema number as the container. See [reader compatibility](ANALYSIS_BUNDLES.md)
+and [task decisions and thermal references](#task-decisions-and-thermal-references).
+
+For a study, `same_version_replay` checks the recorded calculation and
+`fresh_result` gives the current analysis. Cluster summaries identify the
+strongest bound, tied witnesses, shared events and joint coverage. Cooling
+records identify the verified upper-bound program and the resource limit
+that stopped a search.
 
 For schema-1 certificate bundles, stored-history validation requires a
 nonempty check list. A passing report
@@ -308,15 +335,56 @@ The `cost analyze`, `window analyze` and `study analyze` exit codes describe exe
 
 | Code | Meaning |
 |---:|---|
-| 0 | Analysis completed |
-| 1 | Partial analysis or delivery, or a failed certificate inequality (`certificate_failed`). If the main report cannot be written after analysis, stdout carries the result and the paths of successful exports. |
+| 0 | Execution completed, including a reference series with some unresolved quantities |
+| 1 | Partial execution or delivery, a reference-series resource limit, or a failed certificate inequality (`certificate_failed`). If the main report cannot be written after analysis, stdout carries the result and the paths of successful exports. |
 | 2 | Invalid or unsupported input, including a malformed certificate (`invalid_input`), or an invalid output destination detected before analysis |
-| 3 | Preflight resource limit |
+| 3 | Preflight resource limit outside the reference-series path |
 | 130 | Interrupted execution |
 
-A completed analysis may contain an unsuccessful candidate or a cost interval
-whose endpoints differ. Those are scientific results, not execution failures. Saved-result
+A completed reference-series analysis can have `analysis_state=partial`.
+Check the status of each quantity before using its value.
+A successful run can report that a candidate misses the target or that the
+optimal cost still lies between two distinct endpoints. Saved-result
 comparisons use `rcc-refcert.cost-comparison`, schema version 1, and retain
 whether the full tasks and tolerances match. See the
 [workflow guide](COST_AND_WINDOWS.md#reports-limits-and-revalidation) for
 resource behavior, output files and independent revalidation.
+
+## Task decisions and thermal references
+
+Use `historical_result` for the saved result and `fresh_result` for the
+new calculation. The verification report identifies the
+two calculations in `calculator_revision` and `current_calculator_revision`.
+
+### Task counts
+
+Read `evidence_layer` to identify what the data establish. A statistical
+result gives endpoints for the declared sampling design. A budget exclusion
+also reports the physical premises, net margin and coverage of the decision.
+
+- **Sampling coverage.** For an independent-task reset test (`schema_version: 1`),
+  the request fields `sampling.analysis_timing` and `sampling.frozen_method_source`
+  declare when the method and both tail risks were chosen. In the result JSON,
+  a retrospective or unverified-timing analysis leaves `joint_coverage_at_least`
+  as `null` and records the status in `conclusion` (and, when omitted,
+  `acquisition_evidence_required`).
+- **Reset budget.** A `model_budget_status` of
+  `budget_suffices_for_all_targets` means the budget covers every target
+  at the given accuracy. See `all_target_error_upper` for the error bound.
+- **Conflicting evidence.** The all-state check compares the bias-adjusted
+  responses. Read the two endpoints in `target_lower_after_bias`
+  and `reference_upper_after_bias` under
+  `physical_transfer.model_conflicts.all_state_bound`.
+
+[Interpret a reset budget and its coverage](REPLAY_RESEARCH_INPUTS.md#interpreting-a-reset-budget-and-its-coverage)
+
+### State series
+
+Check support and numerical status separately for relative entropy,
+max-relative entropy and the signed transfer defect. The CSV gives a
+status for each quantity. For binary64 densities, each entropy has its
+own error estimate. For exact diagonal weights, integer arithmetic
+determines support and adaptive logarithm bounds determine the sign of
+the defect. Read `transfer_defect_status` alongside its value.
+
+[Compare a state series with a physical reference](REPLAY_RESEARCH_INPUTS.md#compare-a-state-series-with-a-physical-reference)

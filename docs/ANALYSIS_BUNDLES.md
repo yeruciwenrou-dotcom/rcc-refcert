@@ -11,6 +11,16 @@ the calculation without the author's modeling script.
 | Fixed-effect target and reference counts | Raw histograms, frozen measurement and sampling plans, model premises and historical result (container schema 3) | 0.4.0 or later |
 | Complete projective readouts | Frozen acquisitions, histogram counts, windows and result (container schema 4) | 0.4.0 or later |
 | Cluster and cooling studies | Raw acquisitions, register layout, constraints, model and study result (container schema 5) | 0.4.0 or later |
+| [State series and task-level counts](REPLAY_RESEARCH_INPUTS.md) | Encoded states and reference, or per-task histograms and event definitions, with the request and saved results (container schema 6) | 0.5.0 or later (0.5.0rc12 for the current release candidate) |
+
+**Starting the next batch.** Use `rcc-refcert bundle scaffold-next first.rccbundle --out next`
+with a schema-6 task-count bundle.
+The command verifies the saved calculation before exporting its reusable
+definitions. In the [reset example](AGENT_GUIDE.md#reuse-a-model-in-a-new-acquisition)
+it carries the model, reference and event into a blank request. Supply the
+new target, tolerance, mapping, sampling design and evidence for that batch.
+For a state series or window analysis, start from the relevant state or probe
+request and use `bundle verify` to reproduce the original result.
 
 Use a bundle when handing results to a collaborator, preserving a calculation
 for review, or comparing numerical environments. The existing bound record
@@ -21,7 +31,7 @@ the complete model and proof arrays.
 
 Use the producer version supplied with the `.rccbundle` file, or a compatible
 reader from the table above. Install it from
-[PyPI](../README.md#install-from-pypi) or the
+the [wheel](../README.md#install) or the
 [source quickstart](../README.md#install-from-source). Replace `received.rccbundle`
 with your file's path:
 
@@ -32,7 +42,7 @@ python -m rcc_refcert bundle verify received.rccbundle --output received-verific
 
 Use the interpreter from your active installation. Verification itself needs
 only the installed package and bundle. To run a script under `examples/`,
-use the [source quickstart](../README.md#install-from-source) from the checkout root. The [installation instructions](../README.md#install-from-pypi) include Windows shell and encoding details.
+use the [source quickstart](../README.md#install-from-source) from the checkout root. The [installation instructions](../README.md#install) include Windows shell and encoding details.
 
 `inspect` checks stored data, object bindings and result consistency. `verify`
 recomputes the analysis and compares fresh evidence with the saved history.
@@ -76,7 +86,7 @@ full comparison report as JSON.
 
 ### Use the verified data in a new calculation
 
-For a schema 2–5 bundle, verification writes the freshly calculated record
+For a schema 2–6 bundle, verification writes the freshly calculated record
 under `fresh_result`. The archive also contains the ordinary request used by
 the command-line tools. From the directory containing the two files above,
 run the following Python once for each new output directory:
@@ -94,12 +104,18 @@ with ZipFile("received.rccbundle") as archive:
     request = json.loads(archive.read("request.json"))
 if version == 2:
     request = request["original"]
-(out / "request.json").write_text(json.dumps(request, indent=2) + "\n", encoding="utf-8")
-(out / "fresh.json").write_text(json.dumps(verification["fresh_result"], indent=2) + "\n", encoding="utf-8")
+(out / "request.json").write_text(
+    json.dumps(request, indent=2) + "\n", encoding="utf-8"
+)
+(out / "fresh.json").write_text(
+    json.dumps(verification["fresh_result"], indent=2) + "\n", encoding="utf-8"
+)
 ```
 
-For a cost task, copy `received-analysis/request.json` to `other-task.json`.
-Edit the candidate programs, keeping the model, full target and tolerance fixed.
+For a cost task, save the `effective_request` object from
+`received-analysis/fresh.json` as `other-task.json`. It contains the full
+candidate programs even when the original request used `preset_defaults`.
+Edit the candidates, keeping the model, full target and tolerance fixed.
 Save the second result as JSON for the comparison below.
 
 ```bash
@@ -115,6 +131,8 @@ budget above the one reported by the first run. Plotting uses the `plots` extra.
 | Schema 2, state windows or schema 4, projective counts | `python -m rcc_refcert window analyze received-analysis/request.json --csv received-analysis/windows.csv --plot received-analysis/windows.svg` |
 | Schema 3, fixed-effect counts | `python -m rcc_refcert bound counts received-analysis/request.json --bundle received-analysis/counts.rccbundle` |
 | Schema 5, cooling study | `python -m rcc_refcert study analyze received-analysis/request.json --max-dp-updates 2000000 --bundle received-analysis/extended.rccbundle` |
+| Schema 6, state series | `python -m rcc_refcert window analyze received-analysis/request.json --csv received-analysis/series.csv --plot received-analysis/series.svg` |
+| Schema 6, task counts | `python -m rcc_refcert bundle scaffold-next received.rccbundle --out next-batch` (for a fresh batch) or edit `received-analysis/request.json` and run `bound counts` |
 
 Schema 1 carries model and proof arrays. Use the matrix-verification workflow
 below for those files.
@@ -126,7 +144,8 @@ the complete example from the checkout:
 
 ```bash
 .venv/bin/python examples/cyclic_reset_workflow.py --bundle cyclic-reset.rccbundle
-.venv/bin/python -m rcc_refcert bundle verify cyclic-reset.rccbundle --output cyclic-reset-verification.json
+.venv/bin/python -m rcc_refcert bundle verify cyclic-reset.rccbundle \
+  --output cyclic-reset-verification.json
 ```
 
 Use a new filename for each exported bundle and verification report. The
@@ -154,34 +173,38 @@ or historical result.
 
 ## Record the software revision
 
-For an analysis made from a Git checkout, record the full commit alongside
-the package version. After installing that checkout in the environment used
-for the calculation, check that it has no uncommitted changes:
+Run `rcc-refcert --version` in the calculation environment and keep the
+output alongside the bundle. A wheel or source distribution supplies its
+build commit even when `RCC_REFCERT_SOURCE_REVISION` is unset or points to
+another checkout.
+
+For an unstamped checkout, first check that `git status --short` is empty
+and that the installed code comes from this checkout. Record the commit and set the revision
+in the shell that will run the calculation.
 
 ```bash
-git status --short
 git rev-parse HEAD
 export RCC_REFCERT_SOURCE_REVISION="$(git rev-parse HEAD)"
+rcc-refcert --version
 ```
 
-Run the export or verification commands in that shell. In PowerShell, use
-`$env:RCC_REFCERT_SOURCE_REVISION = git rev-parse HEAD`. If the working tree
-has changes, commit the intended source and reinstall it before assigning
-that revision; a commit ID alone cannot describe uncommitted edits.
+In PowerShell, use `$env:RCC_REFCERT_SOURCE_REVISION = git rev-parse HEAD`.
+For an unstamped checkout, `--version` prints the package version only.
+Keep the commit printed by `git rev-parse HEAD` with that output.
+RefCert checks that the value is a 40-character Git ID. The person running
+the calculation must check that it identifies the source in use.
 
-For a model-certificate bundle (schema 1) or a preparation-cost or known-state
-window bundle (schema 2), `producer.source_revision` records the author's supplied commit.
-`inspect` preserves that identity, while the fresh verification report's
-`producer.source_revision` records the recipient's supplied commit. Keep the
-original bundle and fresh report together. Without the environment variable,
-the field is `null`. The software validates the full 40-character Git ID but
-does not infer it from the current directory or authenticate the declaration.
+| Bundle schema | Where to find the commit |
+|---|---|
+| 1 and 2 | `bundle inspect` identifies the original producer. The fresh verification report gives the verifier's `producer.source_revision`. |
+| 3–5 | The producer records the package name and version. Supply the commit separately. |
+| 6 | Both inspection and verification preserve the original `producer.source_revision`. Keep the verifier's `--version` output with the fresh report. |
 
-Fixed-effect counts, complete projective readouts and finite-data studies
-(schemas 3–5) record the package name and version. For a source installation,
-share the full output of `git rev-parse HEAD` alongside these bundles.
+Where present, `source_revision` is `null` if neither source supplies a commit.
 
-## Three questions, three answers
+<a id="three-questions-three-answers"></a>
+
+## How to read the verification report
 
 The verification report separates these questions:
 
@@ -222,24 +245,24 @@ certificate-binding adapter. A finite certificate may report a smaller
 constant, but the bound task normalizes its usable constant to at least one.
 The original candidate, report, and task remain in the bundle.
 
-The bound record's producer-version restriction is retained. A version mismatch
-can make historical scalar replay unavailable while the complete model and
-proof still support a fresh analysis under the current software. The report
-keeps those outcomes separate.
+The schema-1 `same_version_replay` check needs the original producer version.
+A different version can still verify the full model and proof afresh.
+For a standalone scalar record, [`bound replay`](TERMINAL_BOUNDS.md) accepts
+supported earlier public releases when only the producer version stamp differs.
 
 The `bundle verify` command uses these exit codes:
 
 | Exit code | Result |
 |---|---|
-| `0` | Fresh matrix verification passes and the historical results are supported |
-| `1` | Verification completed; a historical result is unsupported or unresolved, or matrix verification did not pass |
+| `0` | Fresh verification passes and the historical results are supported |
+| `1` | Fresh verification did not pass, or support for the historical results is unresolved or negative |
 | `2` | Invalid input or an output-file error |
 | `3` | The requested work exceeds the computation budget |
 
-Exit `1` still produces a comparison report. Inspect its separate matrix,
-historical-support, and scalar fields to understand the result. `bundle inspect`
-checks stored consistency without matrix revalidation and exits `0` when that
-inspection succeeds.
+Exit `1` still produces a comparison report. Check the fresh verification
+outcome and the evidence for the historical results. For schema 1, read
+the matrix verification and scalar comparisons separately. `bundle inspect`
+checks the stored record for consistency and exits `0` when that check succeeds.
 
 For exit `2`, read the input or output-path diagnostic; if the destination
 already exists, keep it and choose a fresh filename. For exit `3`, review the
@@ -303,7 +326,8 @@ Raising the budget permits more work; it does not alter scientific validity or
 improve numerical conditioning. A tolerance change is a separate choice:
 
 ```bash
-python -m rcc_refcert bundle verify cyclic-reset.rccbundle --tolerance 1e-8 --output cyclic-reset-tol-1e-8.json
+python -m rcc_refcert bundle verify cyclic-reset.rccbundle \
+  --tolerance 1e-8 --output cyclic-reset-tol-1e-8.json
 ```
 
 For this example, the larger tolerance yields a larger conservative constant.
@@ -317,7 +341,7 @@ models, candidate preparation, and unresolved numerical states.
 
 ## Complete cost and window workflows
 
-With the installed 0.4.0 package, save a complete cost task and verify it:
+With the installed package, save a complete cost task and verify it:
 
 ```bash
 python -m rcc_refcert cost template cyclic-reset > task.json
@@ -337,17 +361,13 @@ programs and model. The original request preserves the preset invocation.
 To extend the study, copy the verified effective request, edit the copy and
 save the new calculation under a new filename.
 
-Use the original 0.3.0 reader for a known-state or numerical-model archive
-with a noninteger action-class count such as `Gamma = 5/2`. Version 0.4.0
-uses an integer number of action classes for these inputs.
-
-If a 0.3.0 archive contains a fraction with repeated signs, reverify it with
-0.3.0. For example, that version read `1/+-10` as `1/10`. The original request
-preserves the spelling and the effective request records the value used. Use
-the effective value when preparing a new request in 0.4.0.
+For an archived request with a fractional action-class count or a fraction
+with repeated signs, use the original reader to reproduce the calculation.
+When adapting the task, take fraction values from the effective request
+and specify an integer number of action classes.
 
 Read `fresh_verification` and `historical_results_supported` in the recipient
-report. Exact rational values are compared exactly. Numerical results use a
+report. Exact rational values are compared exactly. These schema-2 numerical results use a
 relative and absolute tolerance of `1e-10`. Same-version bitwise replay is
 reported separately. For a tolerance scan, each point's request digest
 includes that run's resource limits. The reader checks the author's digest,
@@ -369,8 +389,7 @@ inconclusive and produces no cost interval or window value.
 
 Verification uses the saved numerical policy. To study a different policy,
 edit the request and run a new analysis. The original author result and the
-recipient's fresh result retain separate identities. The schema-1 validation
-path described above remains available; version 0.2.0 readers reject schema 2.
+recipient's fresh result retain separate identities.
 See the [workflow guide](COST_AND_WINDOWS.md#reports-limits-and-revalidation)
 for analysis budgets, presentation options and examples.
 
@@ -402,4 +421,8 @@ question unresolved. Full-record replay remains inconclusive until every
 candidate has been checked. A contradiction in the checked evidence is
 reported as a mismatch.
 
-Schema 5 preserves the original count strings or ordered shots, register layout, acquisition protocols, model and result. Use `study analyze input.json --bundle study.rccbundle` and `bundle verify study.rccbundle` to recalculate the graph witness or cooling analysis. Inspection checks the data bindings. Verification repeats the decoding, confidence accounting, inference and model calculations. Study records use version 2. A recipient reading an earlier version-1 study record can reproduce the original calculation and see the current result separately. For example, a newly verified shorter cooling program can tighten the fresh upper bound while the original interval remains valid. See the [research studies](FINITE_DATA_STUDIES.md).
+Schema 5 preserves the original count strings or ordered shots, register layout, acquisition protocols, model and result. Use `study analyze input.json --bundle study.rccbundle` and `bundle verify study.rccbundle` to recalculate the graph witness or cooling analysis. Inspection checks the data bindings. Verification repeats the decoding, confidence accounting, inference and model calculations. The report shows the original calculation alongside the fresh result. For example, a newly verified shorter cooling program can tighten the fresh upper bound while the original interval remains valid. See the [research studies](FINITE_DATA_STUDIES.md).
+
+### Research requests and supplied reference states
+
+Schema 6 saves the acquisition or state series, calculator revision, and result. Verification replays the recorded revision and gives the current interpretation separately. A new model qualification can change the fresh decision on the same counts. For binary64 reference spectra, relative entropy ($D$) and unsmoothed max-relative entropy ($D_{\max}$) have separate local precision tests. Near a precision threshold, the verification report (`precision_transitions`) can identify a change in $D_{\max}$ and show that $D$ was reproduced while the overall comparison remains a mismatch. The [research input guide](REPLAY_RESEARCH_INPUTS.md) gives the numerical policy and worked examples.

@@ -190,7 +190,7 @@ def window_scale_line(classes):
 def render_pvm(record, *, markdown=False, details=False):
     lines = [
         ("# " if markdown else "") + "Finite-sample window RCC",
-        f"Joint sampling coverage is at least {decimal_string(100 * Fraction(record['coverage']['at_least']), 9)}%.",
+        f"The reported intervals have joint sampling coverage of at least {decimal_string(100 * Fraction(record['coverage']['at_least']), 9)}%.",
     ]
     lines.append(window_scale_line(record["atomic_action_classes"]))
     if any(batch["product"] for batch in record["batches"]):
@@ -226,6 +226,12 @@ def render_pvm(record, *, markdown=False, details=False):
         lines.append(
             f"{label}: {kind} for {measurement}, uniform reference {reference} (support dimension {dimension})."
         )
+    for batch in record["batches"]:
+        if batch["retention"]:
+            lines.append(
+                f"For {batch['dataset_id']}, the window intervals describe the state "
+                "conditioned on retention."
+            )
     missing_by_reason = {}
     rows = list(_rows(record))
     datasets, quantities = _label_groups(rows)
@@ -296,7 +302,10 @@ def render_pvm(record, *, markdown=False, details=False):
                 f"At trace-distance tolerance {point['epsilon']}, the one-shot information lower bound is {bit_text(decimal_string(Fraction(point['one_shot_lower_bits']), 9))}."
             )
             if cost:
-                line = f"Preparation cost >= {decimal_string(Fraction(cost['lower_bound_slots']), 9)} slots"
+                line = (
+                    f"In the declared preparation model, the cost is at least "
+                    f"{decimal_string(Fraction(cost['lower_bound_slots']), 9)} slots"
+                )
                 if cost["integer_lower_bound_slots"] is not None:
                     line += f" (integer bound {cost['integer_lower_bound_slots']})"
                 lines.append(line + ".")

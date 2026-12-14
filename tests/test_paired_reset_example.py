@@ -127,7 +127,13 @@ def test_paired_reset_example_script_runs_in_text_and_json_modes() -> None:
     assert payload["schema"] == "rcc-refcert.paired-reset-lower-bound"
     assert payload["schema_version"] == 3
     assert payload["producer"] == {"name": "rcc-refcert", "version": __version__}
-    assert payload["provenance"]["tested_revision"] == revision
+    # This subprocess imports ROOT/src, which is stamped in a source distribution.
+    from runpy import run_path
+
+    source_id = run_path(str(ROOT / "src/rcc_refcert/_build_identity.py"))["REVISION"]
+    assert payload["provenance"]["tested_revision"] == (
+        source_id if len(source_id) == 40 else revision
+    )
     assert payload["theorem_consequence"]["integer_lower_bound_slots"] == 1
     assert payload["theorem_consequence"]["exact_optimal_cost_slots"] == 1
 

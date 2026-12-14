@@ -4,11 +4,11 @@
     "schema_version": 1,
     "revision": 1,
     "tags": [
-      "quantum-information",
-      "state-organization"
+      "quantum-circuit-complexity",
+      "subsystem-complexity"
     ],
     "source_refs": [
-      "RCC manuscript v4: reference complexity and subsystem windows"
+      "RCC manuscript version 4: reference complexity and subsystem windows"
     ],
     "state_requirements": "Complete normalized density matrices or an exact diagonal process with explicit tensor axes.",
     "required_information": "Density matrices and tensor axes for both states, evaluated at the same reference and control bandwidth.",
@@ -2361,11 +2361,11 @@
     "schema_version": 1,
     "revision": 1,
     "tags": [
-      "quantum-information",
-      "state-organization"
+      "quantum-circuit-complexity",
+      "subsystem-complexity"
     ],
     "source_refs": [
-      "RCC manuscript v4: reference complexity and subsystem windows"
+      "RCC manuscript version 4: reference complexity and subsystem windows"
     ],
     "state_requirements": "Complete normalized density matrices or an exact diagonal process with explicit tensor axes.",
     "required_information": "Density matrices and tensor axes for both states, evaluated at the same reference and control bandwidth.",
@@ -4728,11 +4728,11 @@
     "schema_version": 1,
     "revision": 1,
     "tags": [
-      "quantum-information",
-      "state-organization"
+      "quantum-circuit-complexity",
+      "preparation-cost"
     ],
     "source_refs": [
-      "RCC manuscript v4: reference complexity and subsystem windows"
+      "RCC manuscript version 4: reference complexity and subsystem windows"
     ],
     "state_requirements": "Complete normalized density matrices or an exact diagonal process with explicit tensor axes.",
     "required_information": "States along the cooling program's trajectory, reduced to each selected window.",

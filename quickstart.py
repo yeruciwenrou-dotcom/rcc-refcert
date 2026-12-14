@@ -105,12 +105,12 @@ def ensure_installation(python: Path) -> None:
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Set up RCC RefCert, run independent tests, and reproduce reference results."
+        description="Set up RCC RefCert, run its tests and reproduce the paper's reference calculations."
     )
     parser.add_argument(
         "--reproduce-only",
         action="store_true",
-        help="skip the test suite and only verify plus regenerate the reference evidence",
+        help="compare the reference calculations with the archived results and write a fresh report without running the tests",
     )
     return parser
 
@@ -122,14 +122,14 @@ def main(argv: list[str] | None = None) -> int:
     ensure_installation(python)
 
     if not arguments.reproduce_only:
-        print("Running the independent test suite ...")
+        print("Running the test suite ...")
         subprocess.run(
             [str(python), "-W", "error", "-m", "pytest"],
             cwd=ROOT,
             check=True,
         )
 
-    print("Checking the frozen reference evidence ...")
+    print("Comparing the reference calculations with the archived results ...")
     subprocess.run(
         [
             str(python),
@@ -169,8 +169,8 @@ def main(argv: list[str] | None = None) -> int:
 
     print(
         "\nRCC RefCert matched its reference results.\n"
-        "Frozen evidence: results/reference_report.md\n"
-        "Fresh evidence: generated_results/reference_report.md and "
+        "Archived report: results/reference_report.md\n"
+        "New report and numerical results: generated_results/reference_report.md and "
         "generated_results/reference_suite.json"
     )
     return 0

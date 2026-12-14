@@ -1,6 +1,8 @@
 # Scientific scope
 
-## Repository identity
+<a id="repository-identity"></a>
+
+## Physical reference and preparation cost
 
 RCC makes the reference dependence of quantum circuit complexity explicit.
 Its principle of structural fairness guides the construction of physical
@@ -76,18 +78,37 @@ also report a retention-weighted state-side contribution.
 
 Process certificates use the model's declared support, error and cost rules.
 Results from several routes can be combined when they concern the same task
-and their sampling events have joint coverage. In the paper, finite calibration
-of an uncertain channel (D.40) and general leakage corrections require
-additional evidence. The [measurement guide](TERMINAL_BOUNDS.md) and the
-[finite-data studies](FINITE_DATA_STUDIES.md) show the implemented cases.
+and their sampling events have joint coverage. For a binary assignment channel
+with finite calibration data, the [calibration example](REPLAY_RESEARCH_INPUTS.md#propagate-finite-binary-readout-calibration)
+uses counts from known zero and one probes. Its corrected response bounds
+require the same channel to apply to the target and reference. General
+leakage corrections need separate physical evidence. The
+[measurement guide](TERMINAL_BOUNDS.md) and [finite-data studies](FINITE_DATA_STUDIES.md)
+give the other implemented cases.
+
+For larger registers, the sparse task-count workflow operates directly on
+joint outcome histograms up to 1,024 measured bits without constructing
+exponential state spaces. Task-level geometric, paired, and stratified bounds
+treat each hardware task (or matched pair or block) as the sampling unit,
+allowing arbitrary correlations among shots within a task. In the fixed-width
+pure-reset model, for a budget of $k$ paid resets, the statistical
+margin (combining the target lower endpoint, trace-distance tolerance, and
+$2^k$-weighted reference upper endpoint) is kept separate from external
+directional transfer-bias bounds, so statistical coverage and physical model
+exclusion remain distinct claims.
+Separately, the [state-series workflow](REPLAY_RESEARCH_INPUTS.md#compare-a-state-series-with-a-physical-reference)
+compares whole systems and subsystems against a supplied Gibbs state or exact
+diagonal reference, reporting relative entropy, unsmoothed max-relative
+entropy, reference charge, and signed transfer defects in bits with explicit
+support and low-temperature precision diagnostics.
 
 ## From state information to process cost
 
 The paper distinguishes the state-side RCC value from the optimum over
-preparation histories. On the unbiased reference support,
+preparation histories. On the unbiased reference support, take
+$\sigma_R=\Pi_R/d_R$ and $g_R=\log_2\Gamma_R$. Then
 
 $$
-\sigma_R=\Pi_R/d_R,\qquad g_R=\log_2\Gamma_R,\qquad
 C_R(\rho)=\frac{D(\rho\Vert\sigma_R)}{g_R}
 =\frac{\log_2 d_R-S(\rho)}{g_R}.
 $$
@@ -109,14 +130,21 @@ bound for every admissible successful history is
 $$
 C_{\rm opt}^{(\epsilon)}(\rho;\mathfrak M_R)
 \ge F_{g_R,a}\left[D_{\max}^{\epsilon}(\rho\Vert\sigma_R)
--\beta_U\right],\qquad \beta_U=\gamma+\log_2 C_U.
+-\beta_U\right].
 $$
 
+Here $\mathfrak M_R$ is the declared admissible model,
+$\beta_U=\gamma+\log_2 C_U$ combines the constant transcription overhead
+$\gamma\ge0$ (in bits) with the reference-domination constant $C_U\ge1$, and
+$a\ge0$ is the logarithmic transcription-length overhead coefficient in the
+model's faithful-transcription bound
+$|p|\le g_R C+a\log_2\max\lbrace1,C\rbrace+\gamma$.
 $D_{\max}^{\epsilon}$ uses normalized states within
 $T(\tau,\rho)=\frac{1}{2}\Vert\tau-\rho\Vert_1\le\epsilon$ of the target, with
-$0\le\epsilon\le1$. The reference constant satisfies $C_U\ge1$.
+$0\le\epsilon\le1$.
 $F_{g_R,a}$ inverts
-$g_R L+a\log_2\max\lbrace1,L\rbrace$ and returns zero for nonpositive inputs.
+$g_R L+a\log_2\max\lbrace1,L\rbrace$ (for cost $L\ge0$) and returns zero for
+nonpositive inputs.
 The full information input decomposes as
 
 $$
@@ -156,7 +184,7 @@ the paired-reset example and the closed intervals in the cost workflow.
 
 For exact diagonal-preserving finite recipes with diagonal initial states,
 a verified reference-envelope certificate
-and a budget calculation rule out cheaper preparations. Candidate programs
+and a budget calculation rule out lower-cost preparations. Candidate programs
 are then executed against the complete target in its original basis. A
 candidate that meets the trace-distance tolerance supplies an upper bound.
 Equal endpoints establish the optimum in that declared model; distinct
@@ -168,15 +196,25 @@ diagnostics with recorded precision policies. Those diagnostics retain their
 numerical status and supply no strict feasible upper endpoint. The exact
 recipe route and the numerical route therefore expose different evidence.
 
-For a subsystem $A$, the window workflow evaluates
-$C_{R,A}=(\log_2 d_A-S(\rho_A))/g_R$, in $\mathrm{st}_R$.
-This is the state-side complexity reading and RCC main term; the
-full finite-accuracy cost bound also uses the one-shot corrections and model
-inputs above. Entropies are numerical, including when the input probabilities
-are exact. For a complete bipartition, the decomposition is
-$C_{R,AB}=C_{R,A}+C_{R,B}+I(A:B)/g_R$. The same bandwidth converts the
-mutual information into a correlation contribution to complexity, in the same
-units as the local terms. On mixed states, $I(A:B)$ measures total correlation,
+For a subsystem $A$, the window workflow reports the state-side complexity
+in R-structons ($\mathrm{st}_{R}$).
+
+$$
+C_{R,A} = \frac{\log_2 d_A - S(\rho_A)}{g_R}.
+$$
+
+This reading gives the RCC main term. The finite-accuracy cost bound also
+uses the one-shot corrections and model inputs above. RefCert evaluates
+entropies numerically, including for exact input probabilities.
+
+For a complete bipartition, the same bandwidth converts the mutual
+information into a correlation contribution in the same units as the local terms.
+
+$$
+C_{R,AB} = C_{R,A} + C_{R,B} + \frac{I(A:B)}{g_R}.
+$$
+
+On mixed states, $I(A:B)$ measures total correlation,
 including classical correlation in the cooling examples; on pure bipartite
 states it equals twice the reduced-state entropy. This identity decomposes
 state-side RCC complexity; the optimum over full preparation histories is
@@ -304,19 +342,13 @@ itself completes successfully. See the [output contract](OUTPUT_CONTRACT.md#work
 
 ## How the results connect to RCC
 
-The executable evidence connects to the RCC results in a precise order:
-
-1. finite numerical agreement for a declared input and tolerance;
-2. a fixed-model semidensity, domination constant, or supplied certificate;
-3. reference admissibility for a model family after its uniform analytic
-   obligations are discharged;
-4. the RCC lower bound after every theorem hypothesis, including transcription
-   and resource conditions, is established.
-
-The finite-control kernel produces levels one and two. The terminal-state
-calculator evaluates the level-four cost inversion for the declared model using
-its analytic and transcription inputs. For a model family, the same domination
-constant must cover every member.
+The finite-control calculation checks the terminating semidensity and
+its domination constant for one model at the stated numerical tolerance.
+To use that constant across a family, an analytic argument must bound the
+constant uniformly for every member. A preparation-cost bound also needs the
+physical reference, cost assignment and a faithful transcription of every
+admissible history. With those premises in place the terminal-state
+calculator converts the target's one-shot information bound to atomic slots.
 
 The [paired-reset example](END_TO_END_EXAMPLE.md) follows this connection for
 one fixed finite model. It computes the program semidensity and one-shot

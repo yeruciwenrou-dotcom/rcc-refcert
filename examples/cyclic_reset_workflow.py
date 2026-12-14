@@ -1,8 +1,8 @@
-"""Verify a cyclic noisy-reset model, compute bounds, and share complete inputs.
+"""Bound the cost of preparing a four-qubit target with cyclic noisy resets.
 
-The counts are a synthetic fixture. Each instruction, including halt, costs
-one atomic slot. The model-specific optimum is five slots. The terminal RCC
-certificate gives a lower bound of two slots.
+The target spectrum and synthetic counts each certify at least two atomic
+slots. Four resets followed by a charged halt attain the model-specific
+optimum of five slots.
 """
 
 from __future__ import annotations
