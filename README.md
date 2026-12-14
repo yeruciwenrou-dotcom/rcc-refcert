@@ -12,7 +12,7 @@ RefCert certifies **rigorous lower bounds on optimal quantum circuit complexity*
 
 Start with an exact target spectrum or counts from a prespecified final-state measurement. In a given admissible model, the bound applies to **every circuit that prepares the target within the specified tolerance**.
 
-We used RefCert to probe quantum circuit complexity on two superconducting quantum processors available through [Quafu](https://quafu-sqc.baqis.ac.cn). The Baihua experiment used **104 qubits** and the Shenglian experiments used **up to 54 qubits**. We recorded **over 7 million shots** in total. The results support the RCC framework. [See experimental results](#experiments-on-quantum-processors)
+We used RefCert to probe quantum circuit complexity on two superconducting quantum processors available through [Quafu](https://quafu-sqc.baqis.ac.cn). The Baihua experiment used **104 qubits** and the Shenglian experiments used **up to 54 qubits**. We recorded **over 7 million shots** in total. On both devices, we put structural fairness into practice by testing reset budgets directly from noisy final-state counts, without full-state tomography or circuit reconstruction. [See experimental results](#experiments-on-quantum-processors)
 
 You can also [import and analyze your own measurement data](#bring-your-own-task-counts-and-reuse-definitions). Worked examples show how to verify bit order on [IBM Vigo](docs/FINITE_DATA_STUDIES.md#check-the-mapping-on-a-hardware-file), compare preparations on [IBM Osaka](docs/REPLAY_RESEARCH_INPUTS.md#compare-two-preparations-on-ibm-osaka), and decode the public [2015 Delft Bell archive](docs/REPLAY_RESEARCH_INPUTS.md#delft-bell-counts) with SHA-256 verification.
 
