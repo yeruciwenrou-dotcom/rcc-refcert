@@ -11,6 +11,7 @@ import tempfile
 import uuid
 from fractions import Fraction
 from pathlib import Path
+from textwrap import fill
 
 import numpy as np
 
@@ -544,6 +545,12 @@ def window_report_lines(result, *, details=False):
             lines.append("  Numerical input checks unresolved: " + reason)
             lines.extend("  " + check for check in checks)
             continue
+        diagnostics = profile["input_diagnostics"]
+        if diagnostics.get("repair_applied"):
+            lines.append(
+                "  Profile computed from the repaired state. Half the trace norm of the change: "
+                f"{diagnostics['perturbation_trace_norm_half']:.6g}."
+            )
         for q in [{"id": "global", **profile["global_quantity"]}, *profile["windows"]]:
             lines.append(
                 f"  {q['id']}: C={_window_number(q['rcc_main_term'])} st_R; entropy={_window_bits(q['entropy_bits'])}; deficit={_window_bits(q['entropy_deficit_bits'])}"
@@ -558,7 +565,13 @@ def window_report_lines(result, *, details=False):
                 f"  Total correlation (mutual information): {_window_bits(profile['partition']['total_correlation_bits'])}"
             )
         if details:
-            lines.append(f"  State identity: {profile['state_digest']}")
+            if diagnostics.get("repair_applied"):
+                lines.append(f"  Original state identity: {profile['state_digest']}")
+                lines.append(
+                    f"  Derived state identity: {diagnostics['derived_digest']}"
+                )
+            else:
+                lines.append(f"  State identity: {profile['state_digest']}")
     lines.append(f"Scale source: {ref['source']}")
     if details:
         lines.append(
@@ -645,6 +658,24 @@ def export_window_files(result, *, csv_path=None, plot_path=None, overwrite=Fals
     fig, ax = figure
     calibration = rf"$\mathrm{{st}}_R$, $\Gamma_R={result['reference']['gamma_exact']}$"
     profiles = result["profiles"]
+    if not rows:
+        ax.set_axis_off()
+        reason = result["execution"].get("reason") or "no resolved profiles"
+        message = (
+            "Resource limit reached"
+            if reason == "resource_limited"
+            else reason.replace("_", " ")
+        )
+        ax.text(
+            0.5,
+            0.5,
+            f"No profile values available\n{message}",
+            ha="center",
+            va="center",
+            transform=ax.transAxes,
+        )
+        save_window_figure(fig, plot_path, overwrite)
+        return
     groups = {}
     for p in profiles:
         program, sep, step = p["id"].rpartition(":")
@@ -676,7 +707,9 @@ def export_window_files(result, *, csv_path=None, plot_path=None, overwrite=Fals
                     else label,
                 )
                 legend_series.setdefault((kind, label), artist)
-            panel.set_title(program, loc="left", fontsize=10, parse_math=False)
+            panel.set_title(
+                fill(program, 55), loc="left", fontsize=10, parse_math=False
+            )
             panel.set_axisbelow(True)
             panel.grid(axis="y", color="0.9", linewidth=0.7)
         if legend_series:
@@ -705,7 +738,22 @@ def export_window_files(result, *, csv_path=None, plot_path=None, overwrite=Fals
             [r["reading_st_R"] for r in rows],
             color=[colors[r["kind"]] for r in rows],
         )
-        ax.set_yticks(range(len(rows)), [f"{r['state']} / {r['window']}" for r in rows])
+        labels = []
+        for i, row in enumerate(rows):
+            name = row["window"]
+            if row["kind"] == "subsystem" and name == "global":
+                name = "subsystem: global"
+            labels.append(fill(f"{row['state']} / {name}", 28))
+            if row["reading_st_R"] == 0:
+                ax.plot(
+                    0, i, "o", color=colors[row["kind"]], markersize=4, clip_on=False
+                )
+                ax.annotate(
+                    "0", (0, i), xytext=(6, 0), textcoords="offset points", va="center"
+                )
+        lines = sum(label.count("\n") + 1 for label in labels)
+        fig.set_figheight(max(3, 1 + 0.3 * lines))
+        ax.set_yticks(range(len(rows)), labels)
         for label in ax.get_yticklabels():
             label.set_parse_math(False)
         ax.invert_yaxis()

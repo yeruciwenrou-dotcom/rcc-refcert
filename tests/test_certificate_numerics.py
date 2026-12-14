@@ -231,3 +231,21 @@ def test_certificates_remain_available_with_a_dark_recurrent_class() -> None:
     for result in (choi, potential):
         assert result.outcome is CheckOutcome.PASS
         assert 0.5 <= result.constant <= 0.5 + 2e-10
+
+
+def test_cancellation_scales_and_mixed_contraction():
+    from rcc_refcert.bellman_choi import _contraction_scale
+    from rcc_refcert.certificate_error import kraus_scale
+    from rcc_refcert.quantum import apply_choi_map, apply_kraus
+
+    v = np.array([np.cos(0.31), np.sin(0.31)])
+    w = np.array([v[1], -v[0]])
+    rho = (1 - 2e-10) * np.outer(v, v) + 2e-10 * np.outer(w, w)
+    k = (w.reshape(1, 2),)
+    assert abs(apply_kraus(k, rho).item()) < 1e-9
+    assert kraus_scale(k) * np.linalg.norm(rho, 2) > 0.99
+    assert _contraction_scale(rho, np.outer(w, w), 2, 1) > 0.1
+    for d in (2, 8, 16):
+        mixed = np.eye(d) / d
+        assert _contraction_scale(np.eye(d), mixed, d, 1) == 1
+        assert apply_choi_map(np.eye(d), mixed, d, 1).item() == 1

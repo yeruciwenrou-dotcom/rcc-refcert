@@ -376,9 +376,31 @@ also reports the physical premises, net margin and coverage of the decision.
   and `reference_upper_after_bias` under
   `physical_transfer.model_conflicts.all_state_bound`.
 
+For finite binary calibration (request v4), both arms must admit **one
+shared channel**. Write $L,U$ for the observed target lower and reference
+upper bounds, $a,b$ for the false-positive and false-negative rates, and
+$M=2^n$ for the full register dimension. After the channel feasibility check,
+$L\le U$ permits equal responses. When $L>U$, a reversed channel remains
+possible if $a_U\ge L$ and $1-b_U\le U$.
+
+In the remaining forward case, the smallest gap against the all-state bound
+occurs at $a_L,b_L$. With $s=1-a_L-b_L$, a conflict requires
+
+$$
+(L-a_L)/s-d_T > M\big((U-a_L)/s+d_R\big).
+$$
+
+On conflict, `shared_channel` under `all_state_bound` records this corner.
+Equality is compatible. The reset budget and preparation tolerance enter
+the separate exclusion test.
+
 [Interpret a reset budget and its coverage](REPLAY_RESEARCH_INPUTS.md#interpreting-a-reset-budget-and-its-coverage)
 
 ### State series
+
+For a `partial_numeric` diagonal comparison, `D_status` and `Dmax_status`
+identify the resolved quantities separately. For example, when $D$ underflows,
+its CSV field remains empty and the finite $D_{\max}$ is retained.
 
 Check support and numerical status separately for relative entropy,
 max-relative entropy and the signed transfer defect. The CSV gives a

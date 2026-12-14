@@ -151,3 +151,28 @@ def test_appendix_f_status_covers_the_declared_witness_values() -> None:
         global_reset_constants=appendix.global_reset_constants[:-1],
     )
     assert not wrong_constants.matches_reference_expectations(suite.tolerance)
+
+
+def test_case_interpretation_tracks_both_checks_independently():
+    case = get_case("multiblock-rectangular")
+    for tol in (1e-10, 1e-13, 1e-16):
+        result = audit_case(case, tol=tol)
+        for label, report in (
+            ("H.3", result.bellman_choi),
+            ("H.4", result.reference_potentials[0]),
+        ):
+            phrase = {
+                CheckOutcome.PASS: "passes",
+                CheckOutcome.FAIL: "fails",
+                CheckOutcome.INCONCLUSIVE: "is inconclusive",
+            }[report.outcome]
+            assert f"The {label} certificate check {phrase}." in result.interpretation
+    mixed = replace(
+        result,
+        bellman_choi=replace(result.bellman_choi, outcome=CheckOutcome.PASS),
+        reference_potentials=(
+            replace(result.reference_potentials[0], outcome=CheckOutcome.INCONCLUSIVE),
+        ),
+    )
+    assert "H.3 certificate check passes" in mixed.interpretation
+    assert "H.4 certificate check is inconclusive" in mixed.interpretation

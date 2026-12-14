@@ -1,5 +1,6 @@
 """Plot the quantities already reported by each task-count design."""
 
+from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
 from textwrap import fill
@@ -70,6 +71,17 @@ def _series(result):
             )
         ]
     if version == 3:
+        if not result["contrasts"]:
+            return [
+                (
+                    "Fixed design weights · no contrasts specified",
+                    "Event response (%)",
+                    [
+                        (fill(key, 42), mix["point"])
+                        for key, mix in result["mixtures"].items()
+                    ],
+                )
+            ]
         return [
             (
                 "Fixed design weights · " + coverage(result["joint_coverage_at_least"]),
@@ -179,9 +191,23 @@ def export_task_plot(result, path, *, request, overwrite=False):
         title.append(
             f"Event-rate difference: {result['target_label']} minus {result['reference_label']}"
         )
+    if origin == "synthetic_fixture" and source == "frozen fixture":
+        source = "fixed sample sizes for the example"
+    if source and not origin:
+        source = f"Design source: {source}"
     if origin or source:
         label = count_origin_label(origin) if origin else None
         title.append(" · ".join(part for part in (label, source) if part))
+    if sampling.get("analysis_role") == "counterfactual_mapping":
+        title.append("Alternative decoding of the same counts")
+    if sampling.get(
+        "analysis_timing", sampling.get("method_timing")
+    ) == "retrospective" or result.get("conclusion") in {
+        "retrospective_fixed_procedure",
+        "acquisition_qualification_unverified",
+        "descriptive_only",
+    }:
+        title.append("Descriptive replay · acquisition coverage unassigned")
     sources = report_sources(request)
     if "transfer" in sources:
         title.append("Bias bound as declared: " + sources["transfer"]["bias_source"])
@@ -248,12 +274,18 @@ def export_task_plot(result, path, *, request, overwrite=False):
                     color="0.4",
                 )
             else:
-                x = 100 * float(Fraction(value))
+                percent = 100 * Fraction(value)
+                x = float(percent)
+                if x == 0 and percent:
+                    tiny = Decimal(percent.numerator) / Decimal(percent.denominator)
+                    number = format(tiny, "+.3E")
+                elif label == "Event response (%)":
+                    number = response_percent_label(value)
+                else:
+                    number = format(x, "+.4g") if x else "0"
                 ax.barh(i, x, color="#2d698b" if x >= 0 else "#a4543a")
                 value_label = ax.annotate(
-                    response_percent_label(value)
-                    if label == "Event response (%)"
-                    else (format(x, "+.4g") if x else "0"),
+                    number,
                     (x, i),
                     xytext=(4 if x >= 0 else -4, 0),
                     textcoords="offset points",

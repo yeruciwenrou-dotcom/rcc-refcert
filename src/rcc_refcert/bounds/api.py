@@ -229,7 +229,7 @@ def bound_from_counts(request: dict, *, defs_dir=None, base_dir=None) -> dict:
 ZERO_EXPLANATIONS = {
     "smoothing_saturated": "The declared tolerance already includes the reference state.",
     "sampling_margin_exhausted": "The occupancy lower endpoint is at or below the generation tolerance.",
-    "reference_contrast_not_resolved": "The remaining occupancy is at or below the reference response.",
+    "reference_contrast_not_resolved": "The adjusted target lower bound does not exceed the reference bound. These bounds alone establish no positive contrast.",
     "model_overhead_exhausted": "The one-shot input is fully absorbed by the model overhead.",
     "numerical_resolution_limited": "The current numerical precision resolves a lower bound of zero.",
 }

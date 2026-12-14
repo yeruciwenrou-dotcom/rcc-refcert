@@ -272,7 +272,7 @@ def render_paired(result, *, details=False):
         )
     if details:
         lines.append(
-            f"Method: {result['method']}. Design source: {result['design_source']}."
+            f"Method: {result['method']}. Design source: {result['design_source'] or 'unspecified'}."
         )
         if result["missing_task_ids"]:
             lines.append("Missing task IDs: " + ", ".join(result["missing_task_ids"]))

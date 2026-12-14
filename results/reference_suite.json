@@ -360,7 +360,7 @@
     "cases": [
       {
         "case": {
-          "interpretation": null,
+          "interpretation": "The H.3 certificate check passes. The H.4 certificate check passes. For the original codewords, the local gain–cost sufficient condition in Eq. (H.70) passes.",
           "kind": "demonstration",
           "name": "dephase-or-halt",
           "paper_references": [
@@ -752,7 +752,7 @@
       },
       {
         "case": {
-          "interpretation": "The original codewords fail the local gain–cost sufficient condition in Eq. (H.70), while the supplied reference certificates pass. The proposed prefix code (H.76) meets the local criterion for a separately re-encoded model.",
+          "interpretation": "The H.3 certificate check passes. The H.4 certificate check passes. For the original codewords, the local gain–cost sufficient condition in Eq. (H.70) fails. The proposed prefix code (H.76) meets the local criterion for a separately re-encoded model.",
           "kind": "diagnostic",
           "name": "multiblock-rectangular",
           "paper_references": [

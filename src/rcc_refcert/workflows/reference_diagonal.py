@@ -10,7 +10,7 @@ import numpy as np
 
 from .core import InputError, keys
 
-REVISION = 8
+REVISION = 9
 _PRECISIONS = (32, 80, 160, 320, 640)
 
 
@@ -35,6 +35,17 @@ def marginal(weights, dims, region):
     axes = tuple(i for i in range(len(dims)) if i not in region)
     table = np.asarray(weights, dtype=object).reshape(dims)
     return np.asarray(table.sum(axis=axes), dtype=object).reshape(-1).tolist()
+
+
+def partition_information(weights, dims, left, right):
+    """KL to the product of marginals in the specified tensor order."""
+    joint = np.asarray(weights, dtype=object).reshape(dims).transpose((*left, *right))
+    table = joint.reshape(math.prod(dims[i] for i in left), -1)
+    rows = table.sum(axis=1).tolist()
+    cols = table.sum(axis=0).tolist()
+    # Products here are derived weights, potentially wider than the inputs.
+    product = [x * y for x in rows for y in cols]
+    return compare_weights(joint.reshape(-1).tolist(), product)["D_bits"]
 
 
 def entropy(weights):
@@ -185,7 +196,8 @@ def transfer_defect(target, reference):
     # A rational log2 sum can sit exactly on a binary64 rounding midpoint.
     if all(base & (base - 1) == 0 for base in terms):
         power = sum((base.bit_length() - 1) * c for base, c in terms.items())
-        return power / (n * m)
+        value = power / (n * m)
+        return value if value or not power else None
 
     for i, precision in enumerate(_PRECISIONS):
         lo = hi = 0

@@ -126,7 +126,7 @@ def test_revision_seven_replays_original_and_reports_changed_result(tmp_path):
     assert checked["historical_results_supported"]
     assert checked["historical_result"] == old
     assert checked["calculator_revision"] == 7
-    assert checked["current_calculator_revision"] == 8
+    assert checked["current_calculator_revision"] == 9
     assert not checked["current_result_matches_archive"]
     assert frame(checked["fresh_result"])["transfer_defect_bits"] < 0
 

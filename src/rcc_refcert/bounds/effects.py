@@ -483,8 +483,8 @@ _DIAGNOSTICS = {
     "sampling_margin_exhausted": "the target lower endpoint is at or below the smoothing radius",
     "zero_reference_requires_support_assessment": "a deterministic zero reference requires a support assessment",
     "zero_effect_on_ideal_support": "the effect vanishes on the declared ideal support",
-    "target_hits_incompatible_with_zero_effect": "target hits conflict with a zero effect on the declared ideal support",
-    "target_misses_incompatible_with_identity_effect": "target misses conflict with an identity effect on the declared ideal support",
+    "target_hits_incompatible_with_zero_effect": "the target observations conflict with a zero effect on the declared ideal support under the stated readout",
+    "target_misses_incompatible_with_identity_effect": "the target observations conflict with an identity effect on the declared ideal support under the stated readout",
     "response_incompatible_with_uniform_reference_on_support": "the joint endpoints conflict with the declared uniform reference on this support",
 }
 

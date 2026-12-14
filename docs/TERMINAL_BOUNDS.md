@@ -259,10 +259,12 @@ Use `protocol.target.method` to choose `clopper_pearson` or `hoeffding` before a
 For a **preparation-cost goal**, supply your qualified `task`, match the target and reference IDs in the protocol, and set `goal` to e.g. `{"cost_above_slots":"0"}`. The planner uses the same smoothing radius, reference upper response and cost inversion as the counts report. A known ideal reference response or upper bound needs its source. For a sampled reference, use its original frozen arm and attach its bound raw batch as `reference_data`. The target sample is then a new, fixed-size IID acquisition conditional on the prior reference data. The output retains that reference event and its share of the joint failure budget.
 
 For example, plan a measurement that rules out a zero-slot preparation in
-the fixed eight-output model. The design assumes a target hit rate of 0.9,
-a rank-one measurement on $I/4$, and 90% design power.
+the fixed eight-output model. For `mixed-cycle-0` the assumed target response
+is $11/20$ and the rank-one event has reference probability $1/4$ on $I/4$.
+The design calls for at least 90% power.
 
 ```python
+import json
 from rcc_refcert import plan_counts
 from rcc_refcert.bounds import load_template
 
@@ -270,15 +272,20 @@ design = load_template("sample-plan")
 design["task"] = load_template("counts")["task"]
 design["protocol"]["target"]["state_id"] = design["task"]["target"]["id"]
 design["goal"] = {"cost_above_slots": "0"}
+design["expected_response"] = "11/20"
 plan = plan_counts(design)
-print(plan["samples"], plan["minimum_hits"])  # 8 trials, at least 6 hits
+print(plan["samples"], plan["minimum_hits"])  # 53 trials, at least 25 hits
+with open("cost-counts.json", "x", encoding="utf-8") as output:
+    json.dump(plan["counts_request"], output, indent=2)
 ```
 
-Use `plan["counts_request"]` for the acquisition. Eight trials were fixed in
-advance. Six or more hits certify at least one atomic slot at 95% coverage
-under this declared model and protocol.
+At $11/20$, the probability of reaching 25 hits in 53 trials is 90.012%.
+With only eight trials the threshold would be six hits and the power just
+22.013%. The one-sided confidence procedure gives at least 95% coverage
+under the declared protocol. With 25 or more hits in the planned 53 trials,
+the resulting lower bound is at least one atomic slot.
 
-In a `max_samples` search, the planner writes `planned-counts.json` when it
+In the command-line `max_samples` search above, the planner writes `planned-counts.json` when it
 finds a design with the requested power. Choose an unused output name. If the
 search reaches its limit first, the report gives the largest sample size
 checked and leaves the counts request empty. You can increase the limit or
@@ -289,13 +296,13 @@ With a prespecified `fixed_samples` budget, a result marked
 the power it actually achieves.
 
 After collecting the planned target batch, enter both counts and their
-origin in `planned-counts.json`. For a second acquisition, choose new request
+origin in `cost-counts.json` for the cost example. For a second acquisition, choose new request
 and bundle names. The design power refers to the assumed response. The
 following commands calculate and verify the certificate for the observed counts:
 
 ```bash
-python -m rcc_refcert bound counts planned-counts.json --bundle planned-study.rccbundle
-python -m rcc_refcert bundle verify planned-study.rccbundle
+python -m rcc_refcert bound counts cost-counts.json --bundle cost-study.rccbundle
+python -m rcc_refcert bundle verify cost-study.rccbundle
 ```
 
 For an immediate **25-shot example**, generate a completed synthetic request with `bound template binomial-counts` and analyze it with `bound counts`. With 14 acceptances, known reference 1/4 and radius 0.1, the one-sided 95% Clopper–Pearson lower endpoint exceeds 0.3786. This certifies one integer slot in the eight-output model. The same observations under a prespecified Hoeffding analysis give zero slots. Choose the endpoint method during design. Both methods bind to their own frozen acquisition identities.

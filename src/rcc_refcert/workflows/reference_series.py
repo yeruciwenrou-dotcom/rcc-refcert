@@ -185,6 +185,32 @@ def _series_request(
     }
 
 
+def _matrix_defect(target, reference, region, state, ref, pure):
+    """Evaluate Tr[(rho - sigma) log2(sigma)] without subtracting entropies."""
+    q = reference.diagonal_weights
+    if q is not None:
+        q = diagonal.marginal(q, reference.dims, region)
+        if min(q) == max(q):
+            return 0.0
+        p = target.diagonal_weights if target is not None else None
+        if p is not None:
+            return diagonal.transfer_defect(
+                diagonal.marginal(p, target.dims, region), q
+            )
+    if not ref.usable:
+        return None
+    if pure:
+        populations = np.abs(ref.vecs.conj().T @ state) ** 2
+    else:
+        populations = np.diag(ref.vecs.conj().T @ state @ ref.vecs).real
+    logs = np.log2(ref.vals)
+    value = math.fsum(float(x) for x in (populations - ref.vals) * logs)
+    # A working-precision sign guard, not an exact support test.
+    scale = max(1.0, float(np.max(np.abs(logs))))
+    guard = ref.d_error + 64 * math.ulp(1.0) * len(logs) * scale
+    return value if abs(value) > guard else None
+
+
 def analyze_reference(request, *, limits=None):
     return _analyze_reference(request, limits=limits, revision=diagonal.REVISION)
 
@@ -353,6 +379,10 @@ def _analyze_reference(request, *, limits, revision):
                 target = diagonal.marginal(state, dims, region)
                 entropy, top = diagonal.entropy(target), max(target) / sum(target)
                 relative = diagonal.compare_weights(target, ref, archived=archived)
+                if revision >= 9 and relative["status"] == "partial_numeric":
+                    relative.update(
+                        D_status="numerical_unresolved", Dmax_status="finite_numeric"
+                    )
             else:
                 pure = kind == "ket" and region == all_axes
                 if region == all_axes:
@@ -408,7 +438,13 @@ def _analyze_reference(request, *, limits, revision):
                 elif not exact_support and identical:
                     defect = 0.0
                 elif charge is not None and supplied is not None:
-                    defect = du - supplied - charge
+                    if not exact_support and revision >= 9:
+                        defect = _matrix_defect(
+                            exact_target, exact_reference, region, rho, ref, pure
+                        )
+                        partial |= defect is None
+                    else:
+                        defect = du - supplied - charge
                 else:
                     defect = None
                 if version == 3:
@@ -421,13 +457,17 @@ def _analyze_reference(request, *, limits, revision):
                         status = "finite_numeric"
                     by_region[region]["transfer_defect_status"] = status
                 by_region[region]["transfer_defect_bits"] = defect
-        mi = (
-            None
-            if partition is None
-            else sum(by_region[axes(p)]["entropy_bits"] for p in partition.values())
-        )
-        if mi is not None and kind != "ket":
-            mi -= by_region[all_axes]["entropy_bits"]
+        mi = None
+        if partition is not None:
+            if exact_support and revision >= 9:
+                mi = diagonal.partition_information(
+                    state, dims, axes(partition["left"]), axes(partition["right"])
+                )
+                partial |= mi is None
+            else:
+                mi = sum(by_region[axes(p)]["entropy_bits"] for p in partition.values())
+                if kind != "ket":
+                    mi -= by_region[all_axes]["entropy_bits"]
         computed[key] = {
             "global": by_region[all_axes],
             "windows": {k: by_region[r] for k, r in kept.items()},

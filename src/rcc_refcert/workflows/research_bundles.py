@@ -26,9 +26,7 @@ REFERENCE_REQUEST = "rcc-refcert.reference-analysis-request"
 def _current_revision(request):
     if request["schema"] == TASK_REQUEST:
         return TASK_REVISION
-    if request.get("numeric_policy") == "exact_diagonal_support_v1":
-        return reference_diagonal.REVISION
-    return 6
+    return reference_diagonal.REVISION
 
 
 def _calculate(request, limits=None, *, revision=None):
@@ -71,25 +69,32 @@ def _index(request, result, revision=None):
     return index
 
 
-def _same(stored, fresh, field=None, *, archived=False):
+def _same(stored, fresh, field=None, *, archived=False, diagonal=False):
     if type(stored) is not type(fresh):
         return False
     if isinstance(fresh, dict):
+        if field is None:
+            diagonal = fresh.get("numeric_policy") == "exact_diagonal_support_v1"
         return stored.keys() == fresh.keys() and all(
             (
                 stored[k] == v
                 if k in ("frames", "g_bits")
-                else _same(stored[k], v, k, archived=archived)
+                else _same(stored[k], v, k, archived=archived, diagonal=diagonal)
             )
             for k, v in fresh.items()
         )
     if isinstance(fresh, list):
         return len(stored) == len(fresh) and all(
-            _same(a, b, archived=archived) for a, b in zip(stored, fresh)
+            _same(a, b, archived=archived, diagonal=diagonal)
+            for a, b in zip(stored, fresh)
         )
     if type(fresh) is float:
         if field in ("transfer_defect_bits", "reference_charge_bits") or (
-            not archived and field in ("D_bits", "Dmax_unsmoothed_bits")
+            not archived
+            and (
+                field in ("D_bits", "Dmax_unsmoothed_bits")
+                or (diagonal and field == "mutual_information_bits")
+            )
         ):
             # A fixed absolute tolerance would conflate zero and opposite signs.
             return math.isclose(stored, fresh, rel_tol=1e-10, abs_tol=0.0)
@@ -159,8 +164,14 @@ def _load(path):
         raise BundleFormatError("missing research calculator index")
     revision = index.get("calculator_revision")
     current = _current_revision(request)
-    oldest = 5 if request["schema"] == REFERENCE_REQUEST else current - 1
-    if type(revision) is not int or not oldest <= revision <= current:
+    if request["schema"] == TASK_REQUEST:
+        supported = range(6, current + 1)
+    elif request.get("numeric_policy") == "exact_diagonal_support_v1":
+        supported = range(5, current + 1)
+    else:
+        # Revisions 7 and 8 applied only to integer weights.
+        supported = (5, 6, current)
+    if type(revision) is not int or revision not in supported:
         raise BundleFormatError("unsupported recorded calculator revision")
     if (
         manifest["kind"] != request["schema"]

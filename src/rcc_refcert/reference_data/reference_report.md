@@ -54,6 +54,8 @@ Each sum weights the local reference gains by the codeword probabilities. The su
 |---|---:|---|---:|---|
 | `s` | 1 | passes | 1 | `dephase-and-continue=0`, `halt=1` |
 
+Interpretation: The H.3 certificate check passes. The H.4 certificate check passes. For the original codewords, the local gain–cost sufficient condition in Eq. (H.70) passes.
+
 ## Multiblock rectangular process
 
 Exercises direct-sum ordering, unequal block dimensions, rectangular Kraus maps, reference certificates and local gain–cost tests.
@@ -88,7 +90,7 @@ Each sum weights the local reference gains by the codeword probabilities. The su
 | `s0` | 2 | fails | 1 | `compress-and-continue=00`, `halt-from-s0=01` |
 | `s1` | 1.5 | fails | 1 | `expand-and-continue=00`, `halt-from-s1=01` |
 
-Interpretation: The original codewords fail the local gain–cost sufficient condition in Eq. (H.70), while the supplied reference certificates pass. The proposed prefix code (H.76) meets the local criterion for a separately re-encoded model.
+Interpretation: The H.3 certificate check passes. The H.4 certificate check passes. For the original codewords, the local gain–cost sufficient condition in Eq. (H.70) fails. The proposed prefix code (H.76) meets the local criterion for a separately re-encoded model.
 
 ## Dark nonhalting loop
 
@@ -117,7 +119,7 @@ Interpretation: The transient spectral radius is one. The partial sum records th
 - Word-average errors for lengths 1–5: `0, 0, 0, 0, 0`.
 - Partial program Kraft mass over lengths 0–5: `0.749214172363`.
 - F.5 two-qubit witness: reset-pair balance error `0`, Bell-state generation error `0`, and purity `0.25 → 1.00`.
-- Natural fixed-model `C>1`: `1.398804068566732894`, inside a decimal interval of width `3.944E-31`.
+- Natural fixed-model `C>1`: approximately `1.398804068566732894`. The decimal enclosure has width `3.944E-31`.
 - Global-reset fixed-size constants: n=1: 2, n=2: 4, n=3: 8, n=4: 16, n=5: 32, n=6: 64, n=7: 128, n=8: 256.
 
 ### Global-reset gain–cost diagnostic (H.6)

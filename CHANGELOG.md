@@ -8,10 +8,10 @@ RefCert 0.5 extends Reference-Contingent Complexity (RCC) workflows from
 small-register studies to **noisy many-qubit quantum processors**, **general
 physical and thermal references**, and **reusable experimental protocols**.
 
-This release was built and validated alongside our experiments on the
-[Quafu](https://quafu-sqc.baqis.ac.cn) superconducting quantum processors
-**Baihua (104 qubits)** and **Shenglian (up to 54 qubits)**, which recorded
-over **7 million shots** across the two experiments
+We developed and tested this release in experiments using **104 qubits on
+Baihua** and **up to 54 qubits on Shenglian** through
+[Quafu](https://quafu-sqc.baqis.ac.cn). We recorded over **7 million shots**
+across the two experiments
 ([results](README.md#experiments-on-quantum-processors)). It lets you audit
 reset budgets directly from raw counts, compare state series against thermal or
 exact diagonal backgrounds, and carry verified models across acquisitions.

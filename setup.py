@@ -38,6 +38,8 @@ def stamp(path):
 class BuildPackage(build_py):
     def run(self):
         super().run()
+        if self.editable_mode:
+            return  # Editable installs read the checkout directly.
         stamp(Path(self.build_lib) / IDENTITY)
         package = Path(self.build_lib) / "rcc_refcert"
         documents = package / "docs"

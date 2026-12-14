@@ -8,6 +8,7 @@ import numpy as np
 from .certificate_error import (
     accepted_constant,
     final_constant_check,
+    kraus_scale,
     psd_deficit,
     reference_floor,
     residual_correction,
@@ -132,6 +133,11 @@ def _append_hermitian_psd_checks(
     return herm_status is CheckOutcome.FAIL or psd_status is CheckOutcome.FAIL
 
 
+def _contraction_scale(choi, state, input_dim, output_dim):
+    products = apply_choi_map(np.abs(choi), np.abs(state), input_dim, output_dim)
+    return float(np.linalg.norm(products, ord="fro"))
+
+
 def verify_bellman_choi(
     model: FiniteControlModel,
     certificate: BellmanChoiCertificate,
@@ -166,7 +172,11 @@ def verify_bellman_choi(
                 )
             ],
         )
-    if not np.isfinite(certificate.constant) or certificate.constant < 0:
+    if (
+        isinstance(certificate.constant, (bool, np.bool_))
+        or not np.isfinite(certificate.constant)
+        or certificate.constant < 0
+    ):
         return BellmanChoiReport(
             certificate.name,
             CheckOutcome.FAIL,
@@ -240,6 +250,10 @@ def verify_bellman_choi(
             np.eye(model.control_dims[key[1]]), model.reference_state
         )
 
+    envelope_norms = {
+        key: float(np.linalg.norm(mat, ord=2))
+        for key, mat in positive_envelopes.items()
+    }
     for source_index, source in enumerate(keys):
         source_dim = model.control_dims[source[1]]
         halt_kraus = _weighted_halt_kraus(model, source)
@@ -250,6 +264,7 @@ def verify_bellman_choi(
         )
         future = _zero_choi(source_dim, model.output_dim)
         corrected_future = future.copy()
+        future_scale = 0.0
         operations = len(halt_kraus) + 1
         for target_index, target in enumerate(keys):
             transition_kraus = _weighted_continue_kraus(model, source, target)
@@ -257,6 +272,7 @@ def verify_bellman_choi(
                 continue
             target_dim = model.control_dims[target[1]]
             operations += len(transition_kraus)
+            future_scale += kraus_scale(transition_kraus) * envelope_norms[target]
             effect = sum(k.conj().T @ k for k in transition_kraus)
             norm = float(np.linalg.norm(effect, ord=2))
             transition[source_index, target_index] = norm + roundoff_allowance(
@@ -284,16 +300,26 @@ def verify_bellman_choi(
             tol,
         )
         corrected = positive_envelopes[source] - halt_choi - corrected_future
-        scale = sum(
-            float(np.linalg.norm(x, ord=2))
-            for x in (positive_envelopes[source], halt_choi, corrected_future)
+        scale = (
+            envelope_norms[source]
+            + float(np.linalg.norm(halt_choi, ord=2))
+            + future_scale
         )
         deficits[source_index] = psd_deficit(corrected, scale, operations) / sigma_floor
 
     initial = model.initial_transient_state()
+    output_scale = 0.0
+    terms = 0
     output = np.zeros((model.output_dim, model.output_dim), dtype=complex)
     for key in keys:
         input_dim = model.control_dims[key[1]]
+        # The partial trace sums input_dim**2 products per output entry.
+        # Form their absolute sum before cancellation, including mixed inputs.
+        if np.any(initial[key]):
+            terms = max(terms, input_dim**2)
+            output_scale += _contraction_scale(
+                envelopes[key], initial[key], input_dim, model.output_dim
+            )
         output += apply_choi_map(
             envelopes[key],
             initial[key],
@@ -320,10 +346,12 @@ def verify_bellman_choi(
     propagated = residual_correction(transition, deficits)
     correction = None
     if propagated is not None:
-        scale = float(np.linalg.norm(output, ord=2)) + candidate * float(
+        scale = output_scale + candidate * float(
             np.linalg.norm(model.reference_state, ord=2)
         )
-        correction = psd_deficit(output_residual, scale, len(keys)) / sigma_floor
+        correction = (
+            psd_deficit(output_residual, scale, len(keys) + terms) / sigma_floor
+        )
         correction += sum(
             float(np.trace(initial[key]).real) * (shifts[index] + propagated[index])
             for index, key in enumerate(keys)

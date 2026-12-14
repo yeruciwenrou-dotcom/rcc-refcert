@@ -90,6 +90,17 @@ class ExactState:
         real, imag = self.parts
         return _positive_semidefinite(real[active], imag[active])
 
+    @cached_property
+    def diagonal_weights(self):
+        """Integer populations for a ket or an exactly diagonal density."""
+        if self.raw.ndim == 1:
+            real, imag = self.parts
+            return (real * real + imag * imag).tolist()
+        d = self.raw.diagonal()
+        if np.count_nonzero(self.raw) != np.count_nonzero(d) or not self.valid:
+            return None
+        return _integer_parts(d)[0].tolist()
+
     def marginal(self, region):
         real, imag = self.parts
         if self.raw.ndim == 2:

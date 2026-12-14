@@ -338,3 +338,81 @@ def test_calibrated_report_carries_the_residual_bias_into_its_verdict():
         line for line in report.splitlines() if "excludes this budget" in line
     )
     assert "declared weighted residual bias bound" in render_record(result)
+
+
+def joint_example(hits, *, n=100, errors=10, dr=0, budget=1, epsilon="1/20"):
+    d = example(n, errors)
+    d["sampling"]["origin"] = "observed_counts"
+    d["budget"].update(width=2, max_resets=budget, epsilon=epsilon)
+    row = next(r for r in d["observations"]["tasks"] if r["arm"] == "reference")
+    row.update(hits=hits, raw_counts={"0": 512 - hits, "1": hits})
+    d["physical_transfer"] = dict(
+        transfer(d, 0), reference_bias_upper=str(dr), failure_probability=0
+    )
+    return d
+
+
+@pytest.mark.parametrize("hits", range(45, 67))
+def test_shared_channel_excludes_even_unrestricted_state(hits):
+    out = bound_from_counts(joint_example(hits))
+    t = out["physical_transfer"]
+    assert t["decision"] == "incompatible_model_evidence"
+    assert t["joint_coverage_at_least"] is None
+    assert out["calibrated_joint_coverage_at_least"] == "497/500"
+    assert "shared_channel" in t["model_conflicts"]["all_state_bound"]
+
+
+def test_shared_channel_boundary_and_orientations():
+    critical = F(17013162485719, 1057125650203816)
+
+    def decision(*args, **kw):
+        return bound_from_counts(joint_example(*args, **kw))["physical_transfer"]
+
+    assert (
+        decision(60, dr=critical - F(1, 2**32))["decision"]
+        == "incompatible_model_evidence"
+    )
+    for dr in [critical, critical + F(1, 2**32), F(1, 50)]:
+        assert (
+            decision(60, dr=dr)["decision"] == "budget_excluded_under_supplied_evidence"
+        )
+    assert decision(70)["decision"] == "budget_excluded_under_supplied_evidence"
+    assert decision(96)["decision"] == "budget_not_excluded"
+    for n, h in [(100, 90), (10, 5), (2, 1)]:
+        assert "model_conflicts" not in decision(60, n=n, errors=h)
+    assert decision(60, epsilon="1/5")["decision"] == "incompatible_model_evidence"
+    t = decision(60, budget=2)
+    assert t["decision"] == "budget_suffices_for_all_targets"
+    assert "all_state_bound" in t["model_conflicts"]
+
+
+@pytest.mark.parametrize("revision", [6, 7])
+def test_joint_conflict_replays_the_previous_calculation(tmp_path, revision):
+    from rcc_refcert.bounds.task_observations import _analyze_tasks
+    from rcc_refcert.workflows.bundles import _write_json_bundle
+    from rcc_refcert.workflows.research_bundles import _index, _request_digest, producer
+
+    req = joint_example(60)
+    old = _analyze_tasks(req, revision=revision)
+    assert (
+        old["physical_transfer"]["decision"]
+        == "budget_excluded_under_supplied_evidence"
+    )
+    path = tmp_path / "old.rccbundle"
+    _write_json_bundle(
+        path,
+        req,
+        old,
+        overwrite=False,
+        version=6,
+        kind=req["schema"],
+        request_digest=_request_digest(req),
+        author=producer(),
+        index=_index(req, old, revision),
+    )
+    v = verify_analysis_bundle(path)
+    assert v["historical_results_supported"] and not v["current_result_matches_archive"]
+    assert (
+        v["fresh_result"]["physical_transfer"]["decision"]
+        == "incompatible_model_evidence"
+    )

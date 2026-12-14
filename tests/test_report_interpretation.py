@@ -419,3 +419,27 @@ def test_count_source_keeps_device_identifier_in_report_and_plot(tmp_path):
     ):
         assert "ibm_vigo" in text and "synthetic counts" in text
         assert "synthetic fixture" not in text
+
+
+def test_standalone_task_plots_show_provenance_and_small_values(tmp_path):
+    pytest.importorskip("matplotlib")
+    from rcc_refcert.bounds.task_plots import export_task_plot
+
+    def labels(req, result, name):
+        path = tmp_path / f"{name}.svg"
+        export_task_plot(result, path, request=req)
+        return " ".join(ElementTree.parse(path).getroot().itertext())
+
+    req = load_template("task-counts")
+    result = bound_from_counts(req)
+    result["statistical_margin"] = str(Fraction(1, 10**400))
+    text = labels(req, result, "small")
+    assert "+1.000E-398" in text and "Descriptive replay" in text
+    req = load_template("calibrated")
+    text = labels(req, bound_from_counts(req), "probes")
+    assert "synthetic counts" in text and "frozen fixture" not in text
+    req = load_template("stratified")
+    result = bound_from_counts(req)
+    result["contrasts"] = {}
+    text = labels(req, result, "points")
+    assert "no contrasts specified" in text and "Event response (%)" in text

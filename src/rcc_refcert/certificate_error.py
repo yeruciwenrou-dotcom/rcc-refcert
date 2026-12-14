@@ -104,3 +104,8 @@ def accepted_constant(
         return candidate, 0.0
     upper = float(np.nextafter(candidate + tol * max(1.0, candidate), np.inf))
     return upper, upper - candidate
+
+
+def kraus_scale(kraus):
+    """Operand scale for a sum of conjugations, before cancellation."""
+    return sum(float(np.linalg.norm(k, ord=2)) ** 2 for k in kraus)

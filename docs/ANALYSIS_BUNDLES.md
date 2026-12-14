@@ -86,6 +86,7 @@ full comparison report as JSON.
 
 ### Use the verified data in a new calculation
 
+For schema 1, compare `historical_verification` with `fresh_verification`.
 For a schema 2–6 bundle, verification writes the freshly calculated record
 under `fresh_result`. The archive also contains the ordinary request used by
 the command-line tools. From the directory containing the two files above,
@@ -425,4 +426,13 @@ Schema 5 preserves the original count strings or ordered shots, register layout,
 
 ### Research requests and supplied reference states
 
-Schema 6 saves the acquisition or state series, calculator revision, and result. Verification replays the recorded revision and gives the current interpretation separately. A new model qualification can change the fresh decision on the same counts. For binary64 reference spectra, relative entropy ($D$) and unsmoothed max-relative entropy ($D_{\max}$) have separate local precision tests. Near a precision threshold, the verification report (`precision_transitions`) can identify a change in $D_{\max}$ and show that $D$ was reproduced while the overall comparison remains a mismatch. The [research input guide](REPLAY_RESEARCH_INPUTS.md) gives the numerical policy and worked examples.
+In schema 6, `calculator_revision` identifies the recorded calculation and
+`current_calculator_revision` the calculation used for `fresh_result`.
+Task revision 8 checks a single shared calibration against the all-state bound.
+Reference revision 9 resolves diagonal density defects and computes integer
+partition information by comparing the joint weights with the product of their
+marginals. For older revisions, `historical_results_supported` describes
+reproduction under the recorded calculation. Check `current_result_matches_archive`
+separately and use `fresh_result` for current decisions.
+
+A new model qualification can change the fresh decision on the same counts. For binary64 reference spectra, relative entropy ($D$) and unsmoothed max-relative entropy ($D_{\max}$) have separate local precision tests. Near a precision threshold, the verification report (`precision_transitions`) can identify a change in $D_{\max}$ and show that $D$ was reproduced while the overall comparison remains a mismatch. The [research input guide](REPLAY_RESEARCH_INPUTS.md) gives the numerical policy and worked examples.

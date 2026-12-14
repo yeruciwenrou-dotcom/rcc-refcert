@@ -109,8 +109,6 @@ CASES: tuple[CaseStudy, ...] = (
             (H6_GAIN_COST, CheckOutcome.FAIL),
         ),
         interpretation=(
-            "The original codewords fail the local gain–cost sufficient "
-            "condition in Eq. (H.70), while the supplied reference certificates pass. "
             "The proposed prefix code (H.76) meets the local criterion for "
             "a separately re-encoded model."
         ),

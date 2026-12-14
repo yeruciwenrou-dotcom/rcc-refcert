@@ -363,7 +363,7 @@ def render_stratified(result, *, details=False):
         )
     elif result["sampling"]["analysis_timing"] == "retrospective":
         lines.append(
-            "This retrospective analysis reports endpoints for the chosen procedure. The risk from selecting it after acquisition is unknown, so family coverage is unassigned."
+            "The analysis is retrospective. Selection risk is unknown, so family coverage is unassigned."
         )
     else:
         lines.append(

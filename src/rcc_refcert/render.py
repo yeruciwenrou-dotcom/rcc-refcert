@@ -289,7 +289,7 @@ def _case_payload(
             "kind": result.case.kind.value,
             "purpose": result.case.purpose,
             "paper_references": list(result.case.paper_references),
-            "interpretation": result.case.interpretation,
+            "interpretation": result.interpretation,
         },
         "parameters": {
             "tolerance": analysis.tolerance,
@@ -726,8 +726,8 @@ def format_case(result: CaseAnalysis, *, detailed: bool = False) -> str:
                     f"{_format_number(syntax.suggested_weighted_sum)}; {suggestions}"
                 )
 
-    if result.case.interpretation:
-        lines.extend(["", f"Interpretation: {result.case.interpretation}"])
+    if result.interpretation:
+        lines.extend(["", f"Interpretation: {result.interpretation}"])
     if result.expectation_mismatches:
         lines.extend(
             ["", "Unexpected differences:"]

@@ -42,7 +42,31 @@ def sufficient_budget_text(result):
     )
 
 
-def qualify_model(request, result):
+def _joint_endpoints(result):
+    """Least restrictive common channel for the one-sided all-state test."""
+    low = Fraction(result["observed_q"]["target"]["lower"])
+    high = Fraction(result["observed_q"]["reference"]["upper"])
+    a, b = (
+        result["probe_error_intervals"][k] for k in ("false_positive", "false_negative")
+    )
+    if low <= high or (
+        Fraction(a["upper"]) >= low and 1 - Fraction(b["upper"]) <= high
+    ):
+        # Equal responses or a reversed channel can satisfy the one-sided test.
+        return None
+    # Common-channel feasibility is already established. For positive slopes
+    # the numerator of pT - M pR - D has slopes M-1+D and D in a,b.
+    # Its minimum is attained at this corner, independently of the budget.
+    al, bl = Fraction(a["lower"]), Fraction(b["lower"])
+    slope = 1 - al - bl
+    return (
+        (low - al) / slope,
+        (high - al) / slope,
+        {"false_positive": str(al), "false_negative": str(bl)},
+    )
+
+
+def qualify_model(request, result, *, joint_channel=True):
     equivalent = basis_evidence(request)
     transfer = result.get("physical_transfer")
     budget = request["budget"]
@@ -73,12 +97,20 @@ def qualify_model(request, result):
     conflicts = {}
     if len(bases) > 1 and not bases.keys() <= equivalent:
         conflicts["recorded_bases"] = bases
+    witness = {}
     if request["schema_version"] == 1:
         lower, upper = result["target_lower"], result["reference_upper"]
     else:
         intervals = result["corrected_p"]
         lower = intervals.get("target", {}).get("lower")
         upper = intervals.get("reference", {}).get("upper")
+        if joint_channel and lower is not None and upper is not None:
+            pair = _joint_endpoints(result)
+            if pair is None:
+                lower = upper = None
+            else:
+                lower, upper, channel = pair
+                witness["shared_channel"] = channel
     if lower is not None and upper is not None:
         spec = request["physical_transfer"]
         target = Fraction(lower) - Fraction(spec["target_bias_upper"])
@@ -89,6 +121,7 @@ def qualify_model(request, result):
             reference == 0 or (ratio.numerator.bit_length() > n and ratio > 1 << n)
         ):
             conflicts["all_state_bound"] = {
+                **witness,
                 "width": n,
                 "target_lower_after_bias": str(target),
                 "reference_upper_after_bias": str(reference),
@@ -132,8 +165,22 @@ def conflict_text(transfer):
         lower = v.get(
             "target_lower_after_bias", v.get("target_lower_after_bias_and_tolerance")
         )
+        if channel := v.get("shared_channel"):
+            lines.append(
+                "No shared readout channel satisfies the all-state bound. "
+                f"Even the most favorable feasible channel has false-positive rate {channel['false_positive']} and false-negative rate {channel['false_negative']}."
+            )
+        upper = v["reference_upper_after_bias"]
+        lo_text, hi_text = (
+            decimal_string(Fraction(lower), 8),
+            decimal_string(Fraction(upper), 8),
+        )
+        if v["width"] > 256 or Fraction(lo_text) <= Fraction(hi_text) * (
+            1 << v["width"]
+        ):
+            lo_text, hi_text = lower, upper
         lines.append(
-            f"The adjusted target lower endpoint {decimal_string(Fraction(lower), 8)} exceeds 2^{v['width']} times the adjusted reference upper endpoint {decimal_string(Fraction(v['reference_upper_after_bias']), 8)}. Even an unrestricted state in this register must satisfy the common-effect bound. Check the reference, measurement and bias assumptions on the joint coverage event."
+            f"The adjusted target lower endpoint {lo_text} exceeds 2^{v['width']} times the adjusted reference upper endpoint {hi_text}. Even an unrestricted state in this register must satisfy the common-effect bound. Check the reference, measurement and bias assumptions on the joint coverage event."
         )
     return lines
 
@@ -161,7 +208,7 @@ def transfer_guidance(transfer, *, origin=None, retrospective=False, calibrated=
         steps.append(
             f"The bias is a trial value. Obtain independent bounds on {layer} for this acquisition."
         )
-    if origin == "synthetic_fixture":
+    if origin in {"synthetic_fixture", "simulation"}:
         steps.append(
             "Repeat the comparison with measured target and reference counts from the device."
         )

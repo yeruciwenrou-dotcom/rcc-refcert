@@ -105,7 +105,7 @@ rcc-refcert bound counts request.json \
 rcc-refcert bundle verify batch.rccbundle
 ```
 
-Keep each task's full histogram and original shot count. The calculation gives each task equal weight even when their shot counts differ. If the readout protocol randomized bit flips, undo each declared mask in the recorded bit order before combining counts. Use the mask for each shot, or relabel the bins of a task that shared one mask. Retain the raw records. Pulse errors and state-dependent readout require separate calibration.
+Before interpreting coverage, check the task IDs and shot counts in both arms against the acquisition plan. Keep each task's full histogram and original shot count. The calculation gives each task equal weight even when their shot counts differ. If the readout protocol randomized bit flips, undo each declared mask in the recorded bit order before combining counts. Use the mask for each shot, or relabel the bins of a task that shared one mask. Retain the raw records. Pulse errors and state-dependent readout require separate calibration.
 
 Read the target lower endpoint $L_T$ and the reference upper endpoint $U_R$ for the same event in the detailed report. For machine-readable endpoints, use `--format json` and read `target_lower` and `reference_upper`. At budget $k$, the statistical margin is $L_T-\epsilon-2^k U_R$. Physical exclusion requires the model to apply to the preparation and an independent bound on the weighted directional bias $d_T+2^k d_R$ strictly below this margin, where $d_T$ bounds how much the observed target response can overstate the model response and $d_R$ bounds how much the observed reference response can understate it.
 

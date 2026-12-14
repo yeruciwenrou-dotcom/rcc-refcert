@@ -53,7 +53,7 @@ Uniform input weights can produce a nonuniform measured reference. To obtain
 $D(B\Vert A)$ for two measured distributions, supply B as the state and A as
 the reference. The reported reference charge uses $I/d$ as its baseline.
 
-For integer diagonal weights, the transfer defect uses exact integer
+For integer diagonal weights and exactly diagonal density inputs, the transfer defect uses exact integer
 coefficients and logarithm bounds of increasing precision. Check
 `transfer_defect_status` in JSON or CSV. A resolved zero differs from an
 unresolved sign (`numerical_unresolved`, empty CSV value). Positive target
@@ -266,7 +266,7 @@ Use the same `bound counts` command and long CSV as above. A version-2 task-obse
 }
 ```
 
-The roster binds the direction of the difference and the task identities. Optional pair and block columns in the CSV must agree with it. A missing planned task leaves the planned contrast unresolved. The report retains the available complete-pair mean and the missing IDs. A bundle preserves this partial result for replay.
+The roster binds the direction of the difference and the task identities. Optional `pair_id` and `block` columns in the CSV must agree with it. A missing planned task leaves the planned contrast unresolved. The report retains the available complete-pair mean and the missing IDs. A bundle preserves this partial result for replay.
 
 Choose the independent unit and method from the sampling design. With `pair`, the estimand gives every pair equal weight and allows dependence within a pair. With `block`, the calculator first averages differences within each block and gives every block equal weight. Unequal block sizes can therefore change the point estimate. Dependence within a block is allowed. Exploratory selection or undeclared independence gives a descriptive result.
 
@@ -350,7 +350,7 @@ The instrument observes $q=(1-p)a+p(1-b)$ for pre-assignment event probability $
 
 At fixed $p$, the channel box permits all responses between $(1-p)a_L+p(1-b_U)$ and $(1-p)a_U+p(1-b_L)$. Intersecting this range with the observed interval gives two linear inequalities. The solver handles forward, reversed and zero contrast, and checks that one shared channel can meet both arms' observed constraints. It projects conservative marginal intervals for the two arms. Both projections use the same four calibration tails. Under the declared design the joint failure bound here is 0.006. The claim applies separately to each constructed scenario.
 
-With the smaller probe samples, the corrected lower margin is −7.380 percentage points. With 102 errors in 1,024 shots on each probe and the same two measured arms, it rises to +15.109 points. This one-qubit example tests calibration. One pure reset already suffices to prepare any target in the declared model.
+With the smaller probe samples, the corrected lower margin is −7.380 percentage points. Keep the measured arms fixed. For each probe set `hits` to 102 and `shots` to 1,024, and update both `sampling.planned_shots.false_positive` and `sampling.planned_shots.false_negative` to 1,024. The margin rises to +15.109 points. This one-qubit example tests calibration. One pure reset already suffices to prepare any target in the declared model.
 
 To see how weak calibration affects the result, keep the measured arms fixed and set both probe entries in `sampling.planned_shots` to 10. In `calibration`, set `shots` to 10 and `hits` to 5 for each probe. Both corrected response intervals now span [0,1]. Read `observed_q`, `probe_error_intervals`, `corrected_p` and `corrected_margin_lower` in JSON for the exact fractions.
 
@@ -382,17 +382,19 @@ The [proof worksheet](MODEL_PROOF_OBLIGATION.md) records which preparations the 
 
 The [second-batch Python example](#test-a-reset-budget-and-reuse-its-definitions) preserves task IDs and per-task shot counts from raw histograms through archive verification.
 
-To relate observed task responses to the physical model, record the acquisition and the evidence for the transfer.
+For the independent-task reset test (request v1), record the acquisition and the evidence relating observed responses to the physical model.
 
 1. Add an `acquisition` object with `id`, `device`, `period`, `measurement`, and `origin` (`observed_counts` or `synthetic_fixture`). Record the reference pairing and timing under `sampling`.
 2. Run the calculation (with `--format json` or in Python) to obtain `physical_transfer_scope_sha256`. In `physical_transfer`, use this value as `scope_sha256`, set `layer` to `observed_q_to_model_response`, and choose `hypothetical` or `external_bound` for `kind`.
 3. Supply the one-sided bounds `target_bias_upper` and `reference_bias_upper`, their joint `failure_probability`, and the sources in `bias_source`, `target_source`, `reference_source`, and `model_source`. Recompute, save, and verify.
 
-The target bias bounds how much the observed target response can overstate the model response. The reference bias bounds how much the observed reference response can understate it. Compare the exact net margin with zero. Finite binary calibration uses the corrected response and the residual layer `corrected_p_to_model_response`. Each acquisition needs its own evidence.
+The target bias bounds how much the observed target response can overstate the model response. The reference bias bounds how much the observed reference response can understate it. Compare the exact net margin with zero. Each acquisition needs its own evidence.
+
+For finite binary calibration (request v4), declare the origin under `sampling`. Use the corrected response and the residual layer `corrected_p_to_model_response`. The [common-channel check](OUTPUT_CONTRACT.md#task-counts) tests whether one calibration can satisfy both arms and the all-state inequality.
 
 For a model with equal entropy but distinct optimal costs, run `python examples/isoentropic_spectral_skew.py`. For the thermal-field double and its reduced references, run `python examples/tfd_thermal_reference.py --output tfd`.
 
-A model-level exclusion on independent task data needs a prospective method. Set `sampling.analysis_timing` to `prospective` or supply `sampling.frozen_method_source` naming the acquisition record that fixed event, method and tail risks. The statistical endpoints retain their own design assumptions. If tasks name different bases, supply a batch-bound `measurement_equivalence` object only when an independent source establishes their common effective event. Its fields are `basis_labels` (all labels covered), `common_effect` and `source`; recompute the scope digest before adding transfer evidence. Include the uncertainty of that equivalence in the transfer evidence. On the response layer the all-state check is $L_T-d_T\le 2^n(U_R+d_R)$. Equality is compatible. A strict violation points to a conflict among the joint statistical and physical premises. The preparation tolerance enters the separate budget witness $L_T-d_T-\epsilon-2^k(U_R+d_R)$. A positive witness excludes protocols that use at most $k$ resets on every branch, subject to those premises. For the built-in model all targets admit trace error at most $1-2^{-\max(n-k,0)}$, including equality. [Model and construction](MODEL_PROOF_OBLIGATION.md)
+A model-level exclusion on independent task data needs a prospective method. Set `sampling.analysis_timing` to `prospective` or supply `sampling.frozen_method_source` naming the acquisition record that fixed event, method and tail risks. The statistical endpoints retain their own design assumptions. If tasks name different bases, supply a batch-bound `measurement_equivalence` object only when an independent source establishes their common effective event. Its fields are `basis_labels` (all labels covered), `common_effect` and `source`; recompute the scope digest before adding transfer evidence. Include the uncertainty of that equivalence in the transfer evidence. For a v1 response, the all-state check is $L_T-d_T\le 2^n(U_R+d_R)$. Equality is compatible. A strict violation points to a conflict among the joint statistical and physical premises. The preparation tolerance enters the separate budget witness $L_T-d_T-\epsilon-2^k(U_R+d_R)$. A positive witness excludes protocols that use at most $k$ resets on every branch, subject to those premises. For the built-in model all targets admit trace error at most $1-2^{-\max(n-k,0)}$, including equality. [Model and construction](MODEL_PROOF_OBLIGATION.md)
 
 ## Compare two preparations on IBM Osaka
 

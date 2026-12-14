@@ -407,6 +407,9 @@ def render_calibrated(result, *, details=False, sources=None):
     ]
     lines.extend(source_lines(sources, details=details, include_counts=False))
     for name, c in result["totals"].items():
+        if not c["shots"]:
+            lines.append(f"{name.replace('_', ' ').capitalize()}: no shots returned.")
+            continue
         label = "probe errors" if name in PROBES else "observed event hits"
         lines.append(
             f"{name.replace('_', ' ').capitalize()}: {c['hits']}/{c['shots']} {label}."

@@ -64,6 +64,13 @@ def run(output=None):
                 csv_path=output / f"{label}.csv",
                 plot_path=output / f"{label}.svg",
             )
+            if (
+                result.get("execution", {}).get("reason")
+                == "optional_plot_dependency_missing"
+            ):
+                print(
+                    f"Wrote {label}.csv. Install rcc-refcert[plots] to generate the SVG."
+                )
     print(
         "Cooling the reference increases D and Dmax while the target and its uniform-reference RCC stay fixed."
     )

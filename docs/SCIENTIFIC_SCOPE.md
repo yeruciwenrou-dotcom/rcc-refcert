@@ -95,7 +95,10 @@ pure-reset model, for a budget of $k$ paid resets, the statistical
 margin (combining the target lower endpoint, trace-distance tolerance, and
 $2^k$-weighted reference upper endpoint) is kept separate from external
 directional transfer-bias bounds, so statistical coverage and physical model
-exclusion remain distinct claims.
+exclusion remain distinct claims. With finite binary calibration, one
+[shared readout channel](OUTPUT_CONTRACT.md#task-counts) must explain both
+arms within the probe bounds and the all-state response constraint.
+A conflict suspends model exclusion while preserving the measured endpoints.
 Separately, the [state-series workflow](REPLAY_RESEARCH_INPUTS.md#compare-a-state-series-with-a-physical-reference)
 compares whole systems and subsystems against a supplied Gibbs state or exact
 diagonal reference, reporting relative entropy, unsmoothed max-relative
@@ -221,7 +224,7 @@ state-side RCC complexity; the optimum over full preparation histories is
 bounded using the model and one-shot terms above.
 
 The same subsystem quantities enter the fixed-reference entropy balance
-in Proposition 6.2 of the [RCC paper](https://arxiv.org/html/2509.18205v4#S6).
+in [Proposition 6.2](https://arxiv.org/html/2509.18205v4#S6.SS3) of the RCC paper.
 For a subsystem of dimension $d_A$ with uniform reference, its entropy in
 bits and its calibrated complexity satisfy $S(\rho_A)+g_R C_{R,A}=\log_2 d_A$.
 In the cooling trajectory a reversible compression preserves global entropy

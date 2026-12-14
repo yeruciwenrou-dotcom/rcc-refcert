@@ -181,7 +181,7 @@ is zero. For $0 \lt t \lt T(h,u)$, sort $h_i/u_i$. Raise ratios below a common l
 $a$ and lower ratios above a common level $b$, moving mass $t$ on either
 side. The resulting $q_i=\min(\max(h_i,a u_i),b u_i)$ is normalized. To see
 optimality, the stationarity condition for normalization and the TV constraint
-requires the KL gradient $\log(q_i/u_i)+1$ to be constant on each of the sets
+requires the KL gradient $(\ln(q_i/u_i)+1)/\ln 2$ in bits to be constant on each of the sets
 $q_i > h_i$ and $q_i \lt h_i$. At an unchanged coordinate the TV subgradient fills
 the interval between these constants. The clipped ratios meet these conditions,
 and $a\le b$ gives a nonnegative TV multiplier. Convexity establishes the

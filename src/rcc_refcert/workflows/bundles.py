@@ -72,7 +72,8 @@ def _manifest(path):
         ) as exc:
             raise BundleFormatError("invalid archive bytes") from exc
     if (
-        result.get("format") != FORMAT
+        not isinstance(result, dict)
+        or result.get("format") != FORMAT
         or type(result.get("schema_version")) is not int
         or result["schema_version"] not in (1, 2, 3, 4, 5, 6)
     ):
@@ -145,7 +146,18 @@ def _read_workflow(path, *, version=2):
                 member_limit = TASK_REQUEST_BYTES if large_request else MAX_JSON_BYTES
                 if info.file_size > member_limit:
                     raise BundleFormatError("workflow JSON member byte budget exceeded")
-                data = _read_member(archive, info, info.file_size)
+                try:
+                    data = _read_member(archive, info, info.file_size)
+                except (
+                    zipfile.BadZipFile,
+                    zlib.error,
+                    EOFError,
+                    RuntimeError,
+                    OverflowError,
+                ) as exc:
+                    raise BundleFormatError(
+                        f"invalid archive member: {info.filename}"
+                    ) from exc
                 descriptor = keys(
                     manifest["members"][info.filename],
                     {"sha256", "bytes"},

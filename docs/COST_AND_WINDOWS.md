@@ -173,11 +173,12 @@ python -m rcc_refcert cost analyze cooling-cost.json --format json --output cool
 Each refresh replaces both bath qubits with independent states whose
 ground-state probability is `9/10`. Compression exchanges the basis states
 `011` and `100`. The complete
-target is produced by `R(CR)^3H`, with target-qubit probability `3078/3125`.
+target is produced by `R(CR)^3H`, with target-qubit ground-state probability `3078/3125`.
 Here, R denotes bath refresh, C reversible compression, and H halt.
 
 At tolerance `1/50`, the gain bound excludes costs below six and the supplied
-six-action word reaches the target, giving **[6,6]**.
+six-action word reaches the required accuracy, giving **[6,6]**. Its target-qubit
+ground-state probability is `243/250`.
 At tolerance `1/100`, the reported interval is **[6,8]**. The lower endpoint
 comes from the verified gain relaxation; the eight-action witness supplies the
 upper endpoint. The software preserves this distinction even when a separate
@@ -590,8 +591,8 @@ and a subsystem can share the label A. The report and figure identify both by
 what they measure. Repeated measurements of the same quantity carry the dataset
 name in the figure.
 A dot and an end cap mark the lower and upper endpoints. A right-pointing
-triangle marks a lower bound. An unresolved ordering leaves both difference
-endpoints empty.
+triangle marks a lower bound. A difference interval that straddles zero leaves the ordering
+unresolved. Empty endpoints mean no interval was computed.
 
 **Read a retained branch.** A diamond at zero marks the exact contribution
 of a branch with known zero retention probability. If retention is estimated

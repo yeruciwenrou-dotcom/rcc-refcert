@@ -12,7 +12,7 @@ RefCert certifies **rigorous lower bounds on optimal quantum circuit complexity*
 
 Start with an exact target spectrum or counts from a prespecified final-state measurement. In a given admissible model, the bound applies to **every circuit that prepares the target within the specified tolerance**.
 
-We used RefCert to probe quantum circuit complexity on the [Quafu](https://quafu-sqc.baqis.ac.cn) superconducting quantum processors **Baihua (104 qubits)** and **Shenglian (up to 54 qubits)**, recording **over 7 million shots** across the two experiments. The results support the RCC framework. [See experimental results](#experiments-on-quantum-processors)
+We used RefCert to probe quantum circuit complexity using **104 qubits on Baihua** and **up to 54 qubits on Shenglian**, two superconducting quantum processors available through [Quafu](https://quafu-sqc.baqis.ac.cn), recording **over 7 million shots** across the two experiments. The results support the RCC framework. [See experimental results](#experiments-on-quantum-processors)
 
 You can also [import and analyze your own measurement data](#bring-your-own-task-counts-and-reuse-definitions). Worked examples show how to verify bit order on [IBM Vigo](docs/FINITE_DATA_STUDIES.md#check-the-mapping-on-a-hardware-file), compare preparations on [IBM Osaka](docs/REPLAY_RESEARCH_INPUTS.md#compare-two-preparations-on-ibm-osaka), and decode the public [2015 Delft Bell archive](docs/REPLAY_RESEARCH_INPUTS.md#delft-bell-counts) with SHA-256 verification.
 
@@ -189,7 +189,7 @@ rcc-refcert bundle verify first.rccbundle
 
 This synthetic example tests one pure reset per branch at trace-distance tolerance 0.05. The observed task means give a raw margin of **+29.375 percentage points**. With just two tasks per arm, the task-level bounds bring the margin `L − ε − 2 U` down to **−152.605 percentage points**, leaving the one-reset budget open. The factor of two doubles the contribution of uncertainty in the reference response.
 
-To analyze your own batch, follow the [CSV format and import instructions](docs/AGENT_GUIDE.md#test-a-budget-with-task-counts). Before collecting new data, use `rcc-refcert bound plan-tasks` to plan how to split tasks between target and reference. For a follow-up batch, run `rcc-refcert bundle scaffold-next first.rccbundle --out next` to [carry over the model, reference, and event definitions](docs/REPLAY_RESEARCH_INPUTS.md#test-a-reset-budget-and-reuse-its-definitions) while clearing previous acquisition records so new counts, bit mapping, and physical bias records are checked fresh.
+To analyze your own batch, follow the [CSV format and import instructions](docs/AGENT_GUIDE.md#test-a-budget-with-task-counts). Before collecting new data, generate a planning request with `rcc-refcert bound template plan-tasks > task-plan.json`, adapt it to your experiment and run `rcc-refcert bound plan-tasks task-plan.json` to allocate tasks between target and reference. For a follow-up batch, run `rcc-refcert bundle scaffold-next first.rccbundle --out next` to [carry over the model, reference, and event definitions](docs/REPLAY_RESEARCH_INPUTS.md#test-a-reset-budget-and-reuse-its-definitions) while clearing previous acquisition records so new counts, bit mapping, and physical bias records are checked fresh.
 
 To design a distinguishing measurement from scratch, start with a concrete test case: [can a Z-basis histogram distinguish a Bell state from a one-reset mixture?](docs/AGENT_GUIDE.md#can-the-z-histogram-distinguish-these-two-preparations)
 

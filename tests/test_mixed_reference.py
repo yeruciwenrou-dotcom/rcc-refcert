@@ -253,4 +253,102 @@ def test_uniform_diagonal_retains_small_rcc_and_archive_history(weights, tmp_pat
         assert report["historical_results_supported"]
         assert report["fresh_result"] == result
         assert report["calculator_revision"] == revision
-        assert report["current_calculator_revision"] == 8
+        assert report["current_calculator_revision"] == 9
+
+
+@pytest.mark.parametrize("h", [0.0, 2**-54, -(2**-54)])
+def test_diagonal_density_defect_sign(h):
+    q = np.array([12, 6, 3, 11]) / 32
+    p = q + 3 / 128 * np.array([1, -2, 1, 0]) + h * np.array([-1, 0, 1, 0])
+    req = density_series_request(
+        [np.diag(p)], [0], reference_density=np.diag(q), **settings()
+    )
+    value = next(iter(analyze_windows(req)["unique_states"].values()))["global"]
+    assert value["transfer_defect_bits"] == -2 * h
+
+
+@pytest.mark.parametrize("power", [30, 50])
+def test_weak_partition_information(power):
+    import math
+
+    w = 2**power
+    req = diagonal_series_request(
+        [[w + 1, w - 1, w - 1, w + 1], [8, 2, 4, 1]],
+        [0, 1],
+        reference_weights=[1] * 4,
+        **settings(),
+    )
+    out = analyze_windows(req)
+    weak, independent = [
+        out["unique_states"][f["state"]]["mutual_information_bits"]
+        for f in out["frames"]
+    ]
+    assert weak == pytest.approx(1 / (2 * w * w * math.log(2)), rel=1e-14, abs=0)
+    assert independent == 0
+
+
+def test_partition_axis_order_and_large_products():
+    from rcc_refcert.workflows.reference_diagonal import partition_information
+
+    w = 2**256 - 1
+    a = [w, 0, 0, 0, 0, 0, w, 0]
+    assert partition_information(a, [2] * 3, (2, 0), (1,)) == 1
+    assert partition_information(a, [2] * 3, (), (0, 1, 2)) == 0
+
+
+def test_partial_diagonal_status_per_quantity(tmp_path):
+    import csv
+
+    w, n = 2**256 - 1, 8192
+    labels = [f"s{i}" for i in range(14)]
+    cfg = {
+        **settings(),
+        "dims": [2] * 14,
+        "labels": labels,
+        "windows": [{"id": "first", "keep": labels[:1]}],
+        "partition": None,
+    }
+    target = [w] * (2 * n)
+    reference = target.copy()
+    target[-1] -= 1
+    reference[n - 1] -= 1
+    reference[-1] -= 2
+    req = diagonal_series_request([target], [0], reference_weights=reference, **cfg)
+    result = analyze_windows(req)
+    path = tmp_path / "partial.csv"
+    export_window_files(result, csv_path=path)
+    with path.open() as f:
+        row = next(row for row in csv.DictReader(f) if row["region"] == "first")
+    assert row["reference_status"] == "partial_numeric"
+    assert row["D_status"] == "numerical_unresolved"
+    assert row["Dmax_status"] == "finite_numeric"
+    assert row["supplied_D_bits"] == ""
+    assert float(row["supplied_Dmax_bits"]) == pytest.approx(
+        8.0169e-163, rel=1e-5, abs=0
+    )
+
+
+def test_matrix_roundoff_does_not_decide_the_sign():
+    q = np.array([12, 6, 3, 11]) / 32
+    p = q + 3 / 128 * np.array([1, -2, 1, 0])
+    matrix = np.diag(p)
+    matrix[0, 1] = matrix[1, 0] = 0.02
+    req = density_series_request(
+        [matrix], [0], reference_density=np.diag(q), **settings()
+    )
+    out = analyze_windows(req)
+    value = next(iter(out["unique_states"].values()))["global"]
+    assert value["transfer_defect_bits"] is None
+    assert out["analysis_state"] == "partial"
+
+
+def test_exact_partition_replay_keeps_small_positive_values():
+    from rcc_refcert.workflows.research_bundles import _same
+
+    def sample(x):
+        return {
+            "numeric_policy": "exact_diagonal_support_v1",
+            "unique_states": {"a": {"mutual_information_bits": x}},
+        }
+
+    assert not _same(sample(0.0), sample(1e-30))

@@ -15,7 +15,7 @@ Which resources does an apparatus supply before a circuit runs? Vary the referen
 In the [four-qubit cyclic reset](docs/COST_AND_WINDOWS.md#why-five-slots-are-necessary), one untouched qubit closes a gap left by the general lower bound. Can you turn this argument into a reusable certificate for a wider class of reset models? Show where it sharpens the bound and where it stops working.
 
 **Experiments and measurements**\
-On the 104-qubit Baihua superconducting processor, we tested two reset budgets with the same shots. How well does the same measurement work on another processor? Adapt the [104-qubit protocol](docs/EXPERIMENTAL_METHODS.md#measuring-large-quantum-circuits) to a new layout and report how the target and reference pass rates change. You can also [design an experiment](docs/EXPERIMENTAL_METHODS.md#choose-a-comparison-that-answers-the-question) to distinguish competing preparations or compare readout settings.
+We tested two reset budgets with the same shots on 104 qubits of the Baihua superconducting processor. How well does the same measurement work on another processor? Adapt the [104-qubit protocol](docs/EXPERIMENTAL_METHODS.md#measuring-large-quantum-circuits) to a new layout and report how the target and reference pass rates change. You can also [design an experiment](docs/EXPERIMENTAL_METHODS.md#choose-a-comparison-that-answers-the-question) to distinguish competing preparations or compare readout settings.
 
 **Subsystems and dynamics**\
 Where does complexity accumulate during cooling or a quench? Compare [local and correlation contributions](docs/COST_AND_WINDOWS.md#read-local-and-correlation-contributions) along a trajectory, or design a probe that distinguishes states with the same global reading.

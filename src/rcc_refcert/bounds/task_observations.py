@@ -62,7 +62,7 @@ def reset_factor(k, *, allow_zero=False):
     return 1 << k
 
 
-TASK_REVISION = 7
+TASK_REVISION = 8
 
 
 def _acquisition_view(request, result, *, revision):
@@ -130,7 +130,7 @@ def _analyze_tasks(request, *, revision):
     if version in (1, 4):
         from .measurement_evidence import qualify_model
 
-        qualify_model(request, result)
+        qualify_model(request, result, joint_channel=revision >= 8)
     result.pop("hardware_cost_certificate_issued", None)
     transfer = result.get("physical_transfer") or {}
     if transfer.get("decision") == "budget_excluded_under_supplied_evidence":
@@ -168,7 +168,10 @@ def reset_observations(request):
         "task observation request",
         {"physical_transfer", "acquisition", "measurement_equivalence"},
     )
-    if require_int(request["schema_version"], "schema_version") != 1:
+    if (
+        request["schema"] != REQUEST
+        or require_int(request["schema_version"], "schema_version") != 1
+    ):
         raise InputError("unsupported task observation request version")
     budget = keys(
         request["budget"],

@@ -7,6 +7,7 @@ import numpy as np
 from .certificate_error import (
     accepted_constant,
     final_constant_check,
+    kraus_scale,
     psd_deficit,
     reference_floor,
     residual_correction,
@@ -48,7 +49,7 @@ def _local_transient_image(
     model: FiniteControlModel,
     source_key: BlockKey,
     operator: Array,
-) -> dict[BlockKey, Array]:
+) -> tuple[dict[BlockKey, Array], dict[BlockKey, float]]:
     syntax_state, source_control = source_key
     output = {
         key: np.zeros(
@@ -56,6 +57,8 @@ def _local_transient_image(
         )
         for key in model.transient_keys()
     }
+    scales = dict.fromkeys(output, 0.0)
+    norm = float(np.linalg.norm(operator, ord=2))
     for action in model.actions_by_syntax[syntax_state]:
         if action.is_halt:
             continue
@@ -63,25 +66,29 @@ def _local_transient_image(
         weight = code_weight(action.code_length)
         for (q, target), kraus in action.continue_kraus.items():
             if q == source_control:
+                scales[(action.successor, target)] += weight * norm * kraus_scale(kraus)
                 output[(action.successor, target)] += weighted_operator(
                     weight, apply_kraus(kraus, operator)
                 )
-    return output
+    return output, scales
 
 
 def _local_halt_image(
     model: FiniteControlModel, source_key: BlockKey, operator: Array
-) -> Array:
+) -> tuple[Array, float]:
+    scale = 0.0
+    norm = float(np.linalg.norm(operator, ord=2))
     syntax_state, source_control = source_key
     output = np.zeros((model.output_dim, model.output_dim), dtype=complex)
     for action in model.actions_by_syntax[syntax_state]:
         if not action.is_halt:
             continue
         weight = code_weight(action.code_length)
+        scale += weight * norm * kraus_scale(action.halt_kraus[source_control])
         output += weighted_operator(
             weight, apply_kraus(action.halt_kraus[source_control], operator)
         )
-    return output
+    return output, scale
 
 
 def verify_reference_potential(
@@ -151,6 +158,8 @@ def verify_reference_potential(
         normalized: dict[object, float] = {}
         for key, value in mapping.items():
             try:
+                if isinstance(value, (bool, np.bool_)):
+                    raise TypeError("boolean coefficient")
                 scalar = float(value)
             except (TypeError, ValueError, OverflowError):
                 invalid_scalars.append(f"{label}[{key}]={value!r}")
@@ -279,7 +288,9 @@ def verify_reference_potential(
         )
 
     for source_index, source in enumerate(keys):
-        local = _local_transient_image(model, source, theta_matrices[source])
+        local, local_scales = _local_transient_image(
+            model, source, theta_matrices[source]
+        )
         operations = (
             sum(
                 len(kraus)
@@ -307,9 +318,10 @@ def verify_reference_potential(
                 )
                 continue
             minimum = min_hermitian_eigenvalue(residual)
-            scale = float(
-                np.linalg.norm(coefficient * theta_matrices[target], ord=2)
-            ) + float(np.linalg.norm(local[target], ord=2))
+            scale = (
+                float(np.linalg.norm(coefficient * theta_matrices[target], ord=2))
+                + local_scales[target]
+            )
             upper_transition[source_index, target_index] = (
                 coefficient + psd_deficit(residual, scale, operations) / floors[target]
             )
@@ -326,7 +338,9 @@ def verify_reference_potential(
                 )
             )
 
-        halt_image = _local_halt_image(model, source, theta_matrices[source])
+        halt_image, halt_scale = _local_halt_image(
+            model, source, theta_matrices[source]
+        )
         coefficient = b_values[source]
         with np.errstate(over="ignore", invalid="ignore"):
             residual = coefficient * model.reference_state - halt_image
@@ -341,9 +355,10 @@ def verify_reference_potential(
             )
         else:
             minimum = min_hermitian_eigenvalue(residual)
-            scale = float(
-                np.linalg.norm(coefficient * model.reference_state, ord=2)
-            ) + float(np.linalg.norm(halt_image, ord=2))
+            scale = (
+                float(np.linalg.norm(coefficient * model.reference_state, ord=2))
+                + halt_scale
+            )
             upper_b[source_index] += (
                 psd_deficit(residual, scale, operations) / sigma_floor
             )

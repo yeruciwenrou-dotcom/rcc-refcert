@@ -1,9 +1,9 @@
 # Designing circuits and measurements for RCC
 
 This guide explains how to design quantum circuits and measurements that test
-RCC preparation budgets on real hardware, drawing on our experiments on the
-[Quafu](https://quafu-sqc.baqis.ac.cn) superconducting quantum processors
-**Baihua** (104 qubits) and **Shenglian** (up to 54 qubits). It covers
+RCC preparation budgets on real hardware, drawing on our experiments with
+**104 qubits on Baihua** and **up to 54 qubits on Shenglian** through
+[Quafu](https://quafu-sqc.baqis.ac.cn). It covers
 [five experimental comparisons](#choose-a-comparison-that-answers-the-question),
 a [worked five-reset budget and calibration requirement](#work-one-budget-back-to-its-physical-meaning),
 [protocols for measuring large circuits](#measuring-large-quantum-circuits), a
@@ -24,7 +24,7 @@ budget**, as in the [Bell parity example](AGENT_GUIDE.md#can-the-z-histogram-dis
 | Question | Circuit or measurement design | What the comparison resolves |
 | --- | --- | --- |
 | Can a single event distinguish preparations with equal designed entropy? | Couple three system qubits to three environment qubits. Give the reduced system a flat or a skewed spectrum, each with entropy 1 bit. Test the same two leaf stabilizers jointly. | The joint pass rates on Shenglian were 55.42% and 79.39%. The entropy equality holds for the ideal designs. Comparing entropies on the device requires state estimates and an equivalence tolerance. |
-| Which correlations cross a chosen cut? | Use four CZ gates in each of two six-site circuits. Keep a bridge across the cut in one circuit and redistribute the gates in the other. Measure the same sites in the same bases. | The measured classical mutual information was 0.29365 bit with the bridge and 0.00019 bit without it. This quantifies the correlation visible in that measurement. |
+| Which correlations cross a chosen cut? | Use four CZ gates in each of two six-site circuits. Keep a bridge across the cut in one circuit and redistribute the gates in the other. Single-qubit operations also differ. Measure the same sites in the same bases. | The measured classical mutual information between `c1` and `c2 XOR c4` was 0.29365 bit in the circuit with the bridge and 0.00019 bit in the other circuit. |
 | Can a fixed local event still test a budget as the preparation grows? | Keep three checks on the same seven physical sites in 24-, 44- and 54-qubit preparations. Compare the full 54-qubit circuit with a cropped preparation at the same readout width. | The event tests the same one-reset budget at each width. The crop and the full 54-qubit arm share all 512 reference tasks. Account for that dependence when comparing their margins. |
 | How does the reference affect the result? | Keep the target histograms fixed and reweight the measured responses to computational inputs. In a separate control, keep the input, terminal mask and time block fixed while varying the CZ history. | Reweighting measures sensitivity to the chosen background. The matched pairs test sensitivity to the actual gate sequence under the acquisition conditions. |
 | How much of a graph preparation can one readout resolve? | For a bipartite graph, measure X on one color and Z on the other. Check each X outcome against the parity of its neighbors. Score a graph-wide threshold and a local conjunction on the same shots. | One acquisition supplies both events. Their sampling errors can be correlated. Exchanging X and Z probes the other color on fresh preparations. |
@@ -274,9 +274,8 @@ preparations. To separate changes in preparation from changes in readout
 width, we also ran a seven-qubit crop with all 54 channels active.
 The three checks passed on **41.61%** of crop shots and **38.90%** of
 full-preparation shots. Across 128 matched pairs, the estimated difference
-(crop minus full) was +2.71 percentage points. The prespecified interval
-ran from −3.23 to +8.35 points, leaving the direction of the difference
-unresolved. The two budget tests shared 512 reference tasks.
+(crop minus full) was +2.71 percentage points. Under the declared pairing and sampling design, the interval
+ran from −3.23 to +8.35 points. Both directions remain possible. The two budget tests shared 512 reference tasks.
 
 Run `python3 -B read_dataset.py endpoint crop-minus-full-fifty-four`
 in the extracted Shenglian dataset (reader or complete edition) to inspect the

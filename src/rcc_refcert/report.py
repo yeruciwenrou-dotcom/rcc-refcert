@@ -217,8 +217,8 @@ def _case_section(result: CaseAnalysis) -> list[str]:
                 f"{route} | {_number(syntax.suggested_weighted_sum)} | {suggestions} |"
             )
 
-    if result.case.interpretation:
-        lines.extend(["", f"Interpretation: {result.case.interpretation}"])
+    if result.interpretation:
+        lines.extend(["", f"Interpretation: {result.interpretation}"])
     if result.expectation_mismatches:
         lines.extend(
             ["", "Unexpected differences:"]
@@ -322,8 +322,8 @@ def build_reference_report(suite: ReferenceSuite) -> str:
                 f"`{appendix.f5_initial_purity:.2f} → {appendix.f5_final_purity:.2f}`."
             ),
             (
-                f"- Natural fixed-model `C>1`: `{midpoint:.18f}`, inside a decimal "
-                f"interval of width `{width:.3E}`."
+                f"- Natural fixed-model `C>1`: approximately `{midpoint:.18f}`. "
+                f"The decimal enclosure has width `{width:.3E}`."
             ),
             f"- Global-reset fixed-size constants: {constants}.",
             "",
