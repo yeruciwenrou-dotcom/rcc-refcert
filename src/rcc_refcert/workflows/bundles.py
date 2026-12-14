@@ -25,8 +25,8 @@ from ..bundle_storage import (
 )
 from ..limits import ResourceLimitError
 from .api import (
+    _analyze_cost,
     _point,
-    analyze_cost,
     compose_interval,
     normalize_cost_request,
     producer,
@@ -783,8 +783,11 @@ def verify_workflow_bundle(path, *, limits=None, tol=None):
         )
     recorded = WorkflowLimits.from_value(request["effective"].get("limits"))
     limits = recorded.restricted_by(limits)
+    from .windows import _analyze_windows, _close, diagonal_readings_match
+
     diagonal_ids = set()
-    if manifest["kind"] == "cost_analysis":
+    nested = manifest["kind"] == "cost_analysis"
+    if nested:
         # New cost records retain the certificate choice. Older bundles replay
         # the verified, fully expanded certificate saved by their producer.
         saved_certificate = history.get("gain_selection", {}).get("source") in (
@@ -794,12 +797,10 @@ def verify_workflow_bundle(path, *, limits=None, tol=None):
         source_request = (
             request["effective"] if saved_certificate else request["original"]
         )
-        fresh = analyze_cost(source_request, limits=limits)
+        fresh = _analyze_cost(source_request, limits=limits, diagonal_ids=diagonal_ids)
         if saved_certificate and "gain_selection" in fresh:
             fresh["gain_selection"] = {"source": "saved_certificate", "outcome": "pass"}
     else:
-        from .windows import _analyze_windows
-
         fresh = _analyze_windows(
             request["effective"], limits=limits, diagonal_ids=diagonal_ids
         )
@@ -809,11 +810,14 @@ def verify_workflow_bundle(path, *, limits=None, tol=None):
         fresh["execution"]["state"] == "completed"
         and fresh["decision"] != "numerical_unresolved"
     )
-    old_science, new_science = _scientific_result(history), _scientific_result(fresh)
-    if "gain_selection" in history:
-        old_science["gain_selection"] = history["gain_selection"]
-        new_science["gain_selection"] = fresh.get("gain_selection")
-    from .windows import _close
+
+    def science(result):
+        selected = _scientific_result(result)
+        if "gain_selection" in history:
+            selected["gain_selection"] = result.get("gain_selection")
+        return selected
+
+    old_science, new_science = science(history), science(fresh)
 
     def numerical_view(value):
         if isinstance(value, dict):
@@ -838,12 +842,17 @@ def verify_workflow_bundle(path, *, limits=None, tol=None):
 
     matches = _close(numerical_view(old_science), numerical_view(new_science))
     comparison = {}
-    if manifest["kind"] == "window_analysis":
-        from .windows import diagonal_readings_match
-
-        revision = history.get("diagonal_calculator_revision", 10)
-        current = fresh["diagonal_calculator_revision"]
-        matches = matches and diagonal_readings_match(history, fresh, diagonal_ids)
+    old_window = history.get("windows") if nested else history
+    new_window = fresh.get("windows") if nested else fresh
+    if all(
+        isinstance(w, dict) and w.get("kind") == "window_analysis"
+        for w in (old_window, new_window)
+    ):
+        revision = old_window.get("diagonal_calculator_revision", 10)
+        current = new_window["diagonal_calculator_revision"]
+        matches = matches and diagonal_readings_match(
+            old_window, new_window, diagonal_ids
+        )
         if revision != current:
             comparison = {
                 "calculator_revision": revision,
@@ -854,17 +863,20 @@ def verify_workflow_bundle(path, *, limits=None, tol=None):
             # arithmetic without replacing the recipient's corrected result.
             try:
                 previous = _analyze_windows(
-                    request["effective"], limits=limits, revision=revision
+                    new_window["effective_request"], limits=limits, revision=revision
                 )
             except (ValueError, ArithmeticError):
                 matches = False
             else:
-                new_science = _scientific_result(previous)
+                # Keep the independent cost replay in the comparison.
+                new_science = science(
+                    {**fresh, "windows": previous} if nested else previous
+                )
                 matches = _close(
                     numerical_view(old_science), numerical_view(new_science)
                 )
                 matches = matches and diagonal_readings_match(
-                    history, previous, diagonal_ids
+                    old_window, previous, diagonal_ids
                 )
     if not complete and not matches:
         matches = None

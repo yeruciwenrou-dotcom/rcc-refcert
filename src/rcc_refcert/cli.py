@@ -121,6 +121,7 @@ def build_parser() -> argparse.ArgumentParser:
             "Try a lower bound from synthetic final-state counts:\n"
             "  rcc-refcert bound template counts > counts.json\n"
             "  rcc-refcert bound counts counts.json\n\n"
+            "The modeling guide is also designed for use with your own AI agent.\n"
             f"Researcher guide: {guides / 'AGENT_GUIDE.md'}\n"
             f"Model proof worksheet: {guides / 'MODEL_PROOF_OBLIGATION.md'}"
         ),

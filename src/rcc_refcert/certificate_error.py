@@ -33,7 +33,10 @@ def roundoff_allowance(scale: float, size: int, operations: int = 1) -> float:
 def psd_deficit(matrix: Array, scale: float, operations: int = 1) -> float:
     """One-sided spectral deficit, including a working-precision allowance."""
     minimum = float(np.linalg.eigvalsh(hermitian_part(matrix)).min())
-    return max(0.0, roundoff_allowance(scale, len(matrix), operations) - minimum)
+    allowance = roundoff_allowance(scale, len(matrix), operations)
+    if not (math.isfinite(minimum) and math.isfinite(allowance)):
+        return math.inf
+    return max(0.0, allowance - minimum)
 
 
 def reference_floor(reference: Array) -> float:

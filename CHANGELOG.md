@@ -131,8 +131,13 @@ exact diagonal backgrounds, and carry verified models across acquisitions.
   preserve `producer.source_revision` across inspection and verification, and
   wheels and source distributions record their build commit in
   `rcc-refcert --version` ([record the software revision](docs/ANALYSIS_BUNDLES.md#record-the-software-revision)).
-- **Backward compatibility.** Existing interfaces and container schema 1–5
-  bundles remain supported and verifiable. State-series and task-count bundles
+- **Backward compatibility.** RefCert still reads container schemas 1–5.
+  For very weak correlations, a diagonal window analysis saved by 0.3 or
+  0.4 may report zero where 0.5 resolves a positive value. In that case
+  `bundle verify` can complete the new calculation and exit with code `1`
+  because the historical result differs. Use the original version to
+  reproduce the saved result ([window replay limits](docs/ANALYSIS_BUNDLES.md#complete-cost-and-window-workflows)).
+  State-series and task-count bundles
   use **container schema 6** and require **0.5.0 or later** (`0.5.0rc12` for
   the current release candidate); see the
   [compatibility table](docs/ANALYSIS_BUNDLES.md).

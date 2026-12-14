@@ -157,8 +157,9 @@ python -m rcc_refcert bundle verify cooling.rccbundle
 
 At trace-distance tolerance $1/50$, the eight-slot target program reaches
 the target exactly. The shorter six-slot program gives ground-state probability
-$243/250$ on the target qubit and reaches trace distance $81/6250$ and the exact model rules out lower costs. The resulting model
-interval is **[6, 6]**.
+$243/250$ on the target qubit and reaches trace distance $81/6250$.
+The exact model rules out lower costs. The resulting model interval is
+**[6, 6]**.
 
 Why measure the bath as well as the target qubit? In the default model the
 target's ground-state probability is exactly $3078/3125$ both just before

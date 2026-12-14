@@ -374,3 +374,153 @@ def test_window_replay_before_scaled_terms(tmp_path):
     assert checked["same_version_replay"]["status"] == "match"
     assert not checked["current_result_matches_archive"]
     assert "gives different values" in render_bundle_report(checked)
+
+
+def test_overflow_on_zero_potential_cannot_certify_a_constant():
+    import sys
+
+    from rcc_refcert import Action, FiniteControlModel, ReferencePotentialCertificate
+
+    loop, halt = ("s0", "q"), ("s1", "q")
+    identity = (np.eye(2),)
+    p, delta = 1e-8, 9e-16
+    sigma = np.diag([1 - p, p])
+    model = FiniteControlModel(
+        syntax_states=("s0", "s1"),
+        control_dims={"q": 2},
+        actions_by_syntax={
+            "s0": (Action("loop", "0", "s0", {("q", "q"): identity}),),
+            "s1": (Action("halt", "0", None, halt_kraus={"q": identity}),),
+        },
+        start_syntax="s1",
+        initial_blocks={"q": np.diag([1 - p - delta, p + delta])},
+        output_dim=2,
+        reference_state=sigma,
+    )
+    # Only the halt branch contributes. Its second component requires C > 1/2.
+    h = np.array([[1, 1], [1, -1]]) / np.sqrt(2)
+    small = 2.0**-46
+    cert = ReferencePotentialCertificate(
+        theta={loop: h @ np.diag([1 - small, small]) @ h, halt: sigma},
+        a={loop: sys.float_info.max, halt: 1.0},
+        transition_coefficients={(loop, loop): 0.5},
+        halt_coefficients={loop: 0.0, halt: 0.5},
+        potential={loop: 0.0, halt: 0.5},
+    )
+    report = verify_reference_potential(model, cert, tol=1e-15)
+    assert report.outcome == CheckOutcome.INCONCLUSIVE
+    assert report.constant is None
+    assert report.constant_error_bound is None
+
+
+def test_large_finite_diagonal_preserves_psd_deficit(monkeypatch):
+    import math
+
+    from rcc_refcert.certificate_error import psd_deficit
+    from rcc_refcert.quantum import hermitian_part
+
+    matrix = np.diag([0.95e308, -100.0]).astype(complex)
+    with np.errstate(over="raise", invalid="raise"):
+        assert np.array_equal(hermitian_part(matrix), matrix)
+        deficit = psd_deficit(matrix, 1e308)
+    assert math.isfinite(deficit) and deficit >= 100
+    assert psd_deficit(matrix, math.inf) == math.inf
+    monkeypatch.setattr(np.linalg, "eigvalsh", lambda _: np.array([math.nan]))
+    assert psd_deficit(matrix, 1e308) == math.inf
+
+
+def test_cost_bundle_checks_diagonal_windows_and_replays_old_revision(tmp_path):
+    from rcc_refcert.workflows import analyze_cost
+    from rcc_refcert.workflows.windows import _analyze_windows
+
+    req = load_workflow_template("cyclic-reset")
+    req["model"]["parameters"].update(qubits=2, p="50000001/100000000")
+    req.update(trajectory=True, windows={"windows": [{"id": "q1", "keep": ["q1"]}]})
+    result = analyze_cost(req)
+    path = tmp_path / "cost.rccbundle"
+
+    def verify_record():
+        effective = result["effective_request"]
+        _write_json_bundle(
+            path,
+            {"original": req, "effective": effective},
+            result,
+            version=2,
+            kind=result["kind"],
+            request_digest=digest(effective),
+            author=result["producer"],
+            overwrite=True,
+        )
+        return verify_analysis_bundle(path)
+
+    window_request = result["windows"]["effective_request"]
+    old = _analyze_windows(window_request, limits=None, revision=10)
+    del old["diagonal_calculator_revision"]
+    for window in (result["windows"], old):
+        result["windows"] = window
+        valid = verify_record()
+        assert valid["historical_results_supported"]
+        if window is old:
+            assert valid["calculator_revision"] == 10
+            assert valid["current_calculator_revision"] == 11
+            assert (
+                valid["fresh_result"]["windows"]["diagonal_calculator_revision"] == 11
+            )
+            assert valid["same_version_replay"]["status"] == "match"
+        reading = window["profiles"][5]["windows"][0]
+        assert 0 < reading["entropy_deficit_bits"] < 1e-10
+        reading.update(entropy_deficit_bits=0.0, rcc_main_term=0.0)
+        with pytest.raises(InputError, match="diagonal window result differs"):
+            save_workflow_bundle(path, req, result, overwrite=True)
+        checked = verify_record()
+        assert checked["fresh_verification"]["outcome"] == "pass"
+        assert not checked["historical_results_supported"]
+        if window is old:
+            assert not checked["current_result_matches_archive"]
+
+
+def test_dense_reference_roundoff_cannot_erase_or_reverse_divergence(tmp_path):
+    h = np.array([[1, 1], [1, -1]]) / np.sqrt(2)
+
+    def rotated(p):
+        return h @ np.diag([1 - p, p]) @ h
+
+    for p, q, field, estimate in (
+        (1e-8, 6e-8, "D_bits", "D_roundoff_estimate_bits"),
+        (1e-5, 1e-5 - 1.3e-10, "Dmax_unsmoothed_bits", "Dmax_roundoff_estimate_bits"),
+    ):
+        req = density_series_request(
+            [rotated(q)],
+            [0],
+            reference_density=rotated(p),
+            dims=[2],
+            labels=["q"],
+            windows=[],
+            partition=None,
+            g_bits=1,
+            scale_source="unit",
+            source="test",
+            reference_source="test",
+        )
+        result = analyze_windows(req)
+        region = next(iter(result["unique_states"].values()))["global"]
+        reading = region["supplied_reference"]
+        value = reading[field]
+        error = result["reference_diagnostics"]["global"][estimate]
+        assert error < value < 2 * error
+        path = tmp_path / "dense.rccbundle"
+        for saved in (value, value + error / 4, 0.0, -error / 4):
+            reading[field] = saved
+            _write_json_bundle(
+                path,
+                req,
+                result,
+                version=6,
+                kind=req["schema"],
+                request_digest=digest(req, document=True),
+                author=producer(),
+                index=_index(req, result),
+                overwrite=True,
+            )
+            checked = verify_analysis_bundle(path)
+            assert checked["historical_results_supported"] is (saved > 0.0)

@@ -145,8 +145,10 @@ def plan_task_counts(request):
 def render_task_plan(result):
     resets = result["max_resets"]
     budget = "one paid pure reset" if resets == 1 else f"{resets} paid pure resets"
+    limit = result["max_tasks_per_arm"]
+    unit = "task" if limit == 1 else "tasks"
     lines = [
-        f"Minimum independent tasks for a positive statistical allowance (at most {result['max_tasks_per_arm']} tasks per arm).",
+        f"Minimum independent tasks for a positive statistical allowance (at most {limit} {unit} per arm).",
         f"Budget: at most {budget} on every path. Trace-distance tolerance: {result['epsilon']}. Tail risks: target {result['target_risk']}, reference {result['reference_risk']}.",
     ]
     for key, label in (

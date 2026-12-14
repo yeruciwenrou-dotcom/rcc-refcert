@@ -269,7 +269,7 @@ def verify_reference_potential(
         scale = float(np.linalg.norm(a * theta_matrices[key], ord=2)) + float(
             np.linalg.norm(initial[key], ord=2)
         )
-        upper_a[index] += psd_deficit(residual, scale) / floors[key]
+        upper_a[index] = a + psd_deficit(residual, scale) / floors[key]
         status = CheckOutcome.PASS if minimum >= -tol else CheckOutcome.FAIL
         rejected |= status is CheckOutcome.FAIL
         checks.append(
@@ -431,12 +431,16 @@ def verify_reference_potential(
     deficit = np.maximum(0.0, rhs - values + allowance)
     propagated = residual_correction(upper_transition, deficit)
     correction = None
-    if propagated is not None:
-        upper = float(upper_a @ (values + propagated))
+    # An unbounded coefficient on a zero-potential block can give inf * 0.
+    # Never turn an unresolved upper bound into a zero correction.
+    if propagated is not None and np.all(np.isfinite(upper_a)):
+        with np.errstate(over="ignore", invalid="ignore"):
+            upper = float(upper_a @ (values + propagated))
         upper += roundoff_allowance(upper, len(keys))
         if upper > 0:
             upper = math.nextafter(upper, math.inf)
-        correction = max(0.0, upper - constant)
+        if math.isfinite(upper):
+            correction = max(0.0, upper - constant)
     check, upper, bound = checked_constant(constant, correction, tol)
     checks.append(check)
     return CertificateReport(

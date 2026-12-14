@@ -368,12 +368,29 @@ When adapting the task, take fraction values from the effective request
 and specify an integer number of action classes.
 
 Read `fresh_verification` and `historical_results_supported` in the recipient
-report. Exact rational values are compared exactly. These schema-2 numerical results use a
-relative and absolute tolerance of `1e-10`. Same-version bitwise replay is
-reported separately. For a tolerance scan, each point's request digest
+report. Exact rational values are compared exactly. Most schema-2 numerical
+comparisons use relative and absolute tolerances of `1e-10`. For diagonal
+states, window verification compares entropy deficits, mutual information
+and their scaled values with relative tolerance only. A positive reading
+therefore differs from zero even below `1e-10`. Same-version bitwise replay
+is reported separately. For a tolerance scan, each point's request digest
 includes that run's resource limits. The reader checks the author's digest,
 then compares the cost, gain bound and candidate evidence at each tolerance.
 Lower recipient limits can still reproduce every scientific result.
+
+**Replaying older window analyses.** RefCert 0.3 and 0.4 computed mutual
+information by subtracting entropies. For very weak correlations, that
+subtraction can round a small positive value to zero. When a window record
+lacks `diagonal_calculator_revision`, RefCert 0.5 assumes revision 10 for
+historical replay. The original algorithm can differ from that assumption.
+
+In this case, `bundle verify` can finish the new calculation
+(`fresh_verification.outcome` is `pass`) but report
+`historical_results_supported: false` and exit with code `1`. Compare
+`historical_result` with `fresh_result` before drawing conclusions about
+the discrepancy. To reproduce the original arithmetic, run the version
+that created the bundle. For a prerelease, use the source commit recorded
+in `producer.source_revision` when available.
 
 Roundoff-derived states can differ in their last bits across numerical
 backends. Each saved state must match its own content digest, tensor layout
@@ -436,8 +453,8 @@ deficit and partition information of exactly diagonal density matrices.
 Revision 11 scales the weighted terms before rounding, including cases where
 a positive reference probability or likelihood ratio would round to zero.
 Window results record this choice in `diagonal_calculator_revision`.
-Earlier window records omit the field and use the previous calculation for replay.
-For older revisions, `historical_results_supported` describes
+For records without this field, see the [window replay limits](#complete-cost-and-window-workflows).
+For explicitly versioned calculations, `historical_results_supported` describes
 reproduction under the recorded calculation. Check `current_result_matches_archive`
 separately and use `fresh_result` for current decisions.
 

@@ -106,13 +106,8 @@ def comparable_reference_history(history, replay):
                     and type(dest.get(field)) is float
                     and type(source.get(field)) is float
                     and source[field] != 0.0
-                    and (
-                        field != "transfer_defect_bits"
-                        or (
-                            dest[field] != 0.0
-                            and (dest[field] > 0) == (source[field] > 0)
-                        )
-                    )
+                    and dest[field] != 0.0
+                    and (dest[field] > 0) == (source[field] > 0)
                     and abs(dest[field] - source[field]) <= min(1e-5, 2 * error)
                 ):
                     dest[field] = source[field]

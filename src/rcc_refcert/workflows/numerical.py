@@ -451,7 +451,7 @@ def _numerical_decision(target_check, candidates):
     return "numerical_unresolved" if unresolved else "numerical_analysis"
 
 
-def analyze_numerical_cost(request, *, limits=None):
+def analyze_numerical_cost(request, *, limits=None, diagonal_ids=None):
     from .api import compose_interval, producer
     from .probes import check_probe_identity
 
@@ -622,7 +622,7 @@ def analyze_numerical_cost(request, *, limits=None):
     if effective.get("windows"):
         from .windows import attach_cost_windows
 
-        attach_cost_windows(result, limits=limits)
+        attach_cost_windows(result, limits=limits, diagonal_ids=diagonal_ids)
     return result
 
 

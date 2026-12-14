@@ -358,7 +358,7 @@ def _analyze_windows(request, *, limits, revision=diagonal.REVISION, diagonal_id
     }
 
 
-def attach_cost_windows(result, *, limits):
+def attach_cost_windows(result, *, limits, diagonal_ids=None):
     from ..limits import ResourceLimitError
     from .core import BudgetError
 
@@ -398,7 +398,9 @@ def attach_cost_windows(result, *, limits):
         "limits": limits.as_dict(),
     }
     try:
-        result["windows"] = analyze_windows(window_request, limits=limits)
+        result["windows"] = _analyze_windows(
+            window_request, limits=limits, diagonal_ids=diagonal_ids
+        )
         nested = result["windows"]["execution"]
         reason = "resource_limited" if len(records) > 256 else nested["reason"]
         if reason and result["execution"]["state"] == "completed":
@@ -698,7 +700,7 @@ def window_report_lines(result, *, details=False):
     lines.append(f"Scale source: {ref['source']}")
     if details:
         lines.append(
-            "Entropies use binary64 logarithms. Values below 1e-12 in magnitude display as ~0. JSON and CSV retain the original values."
+            "Entropies use binary64 logarithms. Only values strictly between -1e-12 and zero are shown as ~0. JSON and CSV retain the original values."
         )
     elif any("~0 " in line for line in lines):
         lines.append("Values displayed as ~0 have magnitude below 1e-12.")

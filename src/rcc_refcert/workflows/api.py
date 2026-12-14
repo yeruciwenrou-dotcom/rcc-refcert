@@ -308,11 +308,15 @@ def _select_gain_certificate(original, model, proposal):
 
 def analyze_cost(request, *, limits=None):
     """Analyze a complete task; a failed candidate is a valid scientific result."""
+    return _analyze_cost(request, limits=limits)
+
+
+def _analyze_cost(request, *, limits, diagonal_ids=None):
     mapping(request, "cost request")
     if isinstance(request, dict) and request.get("mode") == "numerical":
         from .numerical import analyze_numerical_cost
 
-        return analyze_numerical_cost(request, limits=limits)
+        return analyze_numerical_cost(request, limits=limits, diagonal_ids=diagonal_ids)
     from .probes import check_probe_identity
 
     check_probe_identity(request.get("probe"))
@@ -411,7 +415,7 @@ def analyze_cost(request, *, limits=None):
     if effective.get("windows"):
         from .windows import attach_cost_windows
 
-        attach_cost_windows(result, limits=model.limits)
+        attach_cost_windows(result, limits=model.limits, diagonal_ids=diagonal_ids)
     return result
 
 
