@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 from .quantum import Array, hermitian_part
@@ -111,14 +113,38 @@ def final_constant_check(
     )
 
 
-def accepted_constant(
-    candidate: float, correction: float, tol: float
-) -> tuple[float, float]:
-    """Reserve the accepted error budget in the returned upper constant."""
-    if correction == 0:
-        return candidate, 0.0
-    upper = float(np.nextafter(candidate + tol * max(1.0, candidate), np.inf))
-    return upper, upper - candidate
+def checked_constant(
+    candidate: float, correction: float | None, tol: float
+) -> tuple[CheckResult, float | None, float | None]:
+    """Validate the rounded upper bound as well as the residual budget."""
+    check = final_constant_check(candidate, correction, tol)
+    if check.outcome is not CheckOutcome.PASS:
+        return (
+            check,
+            None,
+            correction
+            if correction is not None and math.isfinite(correction)
+            else None,
+        )
+    upper = (
+        candidate
+        if correction == 0
+        else math.nextafter(
+            float(candidate) + float(tol) * max(1.0, float(candidate)), math.inf
+        )
+    )
+    error = upper - candidate
+    if not math.isfinite(upper) or not math.isfinite(error):
+        return (
+            CheckResult(
+                "constant-error-budget",
+                CheckOutcome.INCONCLUSIVE,
+                "the rounded upper constant or its error exceeds binary64 range",
+            ),
+            None,
+            None,
+        )
+    return check, upper, error
 
 
 def kraus_scale(kraus):

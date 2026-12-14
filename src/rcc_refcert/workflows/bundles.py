@@ -589,6 +589,18 @@ def save_workflow_bundle(
     )
     limits = WorkflowLimits.from_value(effective.get("limits"))
     check_workflow_history(result, limits=limits)
+    window = result if result["kind"] == "window_analysis" else result.get("windows")
+    if isinstance(window, dict) and window.get("kind") == "window_analysis":
+        from .windows import _analyze_windows, diagonal_readings_match
+
+        diagonal_ids = set()
+        current = _analyze_windows(
+            window["effective_request"], limits=limits, diagonal_ids=diagonal_ids
+        )
+        if not diagonal_readings_match(window, current, diagonal_ids):
+            raise InputError(
+                "history: diagonal window result differs from recalculation"
+            )
     if digest(request) != digest(result["original_request"]):
         raise InputError(
             "save: supplied request differs from the analyzed original request"
@@ -748,6 +760,7 @@ def _scientific_result(result):
                     "run_id",
                     "producer",
                     "source_revision",
+                    "diagonal_calculator_revision",
                     "artifact_role",
                     "original_request",
                     "effective_request",
@@ -770,6 +783,7 @@ def verify_workflow_bundle(path, *, limits=None, tol=None):
         )
     recorded = WorkflowLimits.from_value(request["effective"].get("limits"))
     limits = recorded.restricted_by(limits)
+    diagonal_ids = set()
     if manifest["kind"] == "cost_analysis":
         # New cost records retain the certificate choice. Older bundles replay
         # the verified, fully expanded certificate saved by their producer.
@@ -784,9 +798,11 @@ def verify_workflow_bundle(path, *, limits=None, tol=None):
         if saved_certificate and "gain_selection" in fresh:
             fresh["gain_selection"] = {"source": "saved_certificate", "outcome": "pass"}
     else:
-        from .windows import analyze_windows
+        from .windows import _analyze_windows
 
-        fresh = analyze_windows(request["effective"], limits=limits)
+        fresh = _analyze_windows(
+            request["effective"], limits=limits, diagonal_ids=diagonal_ids
+        )
     fresh["artifact_role"] = "recipient_revalidation"
     fresh["original_request"] = request["original"]
     complete = (
@@ -821,6 +837,35 @@ def verify_workflow_bundle(path, *, limits=None, tol=None):
         return value
 
     matches = _close(numerical_view(old_science), numerical_view(new_science))
+    comparison = {}
+    if manifest["kind"] == "window_analysis":
+        from .windows import diagonal_readings_match
+
+        revision = history.get("diagonal_calculator_revision", 10)
+        current = fresh["diagonal_calculator_revision"]
+        matches = matches and diagonal_readings_match(history, fresh, diagonal_ids)
+        if revision != current:
+            comparison = {
+                "calculator_revision": revision,
+                "current_calculator_revision": current,
+                "current_result_matches_archive": matches if complete else None,
+            }
+            # Older windows have no revision field. Replay their original
+            # arithmetic without replacing the recipient's corrected result.
+            try:
+                previous = _analyze_windows(
+                    request["effective"], limits=limits, revision=revision
+                )
+            except (ValueError, ArithmeticError):
+                matches = False
+            else:
+                new_science = _scientific_result(previous)
+                matches = _close(
+                    numerical_view(old_science), numerical_view(new_science)
+                )
+                matches = matches and diagonal_readings_match(
+                    history, previous, diagonal_ids
+                )
     if not complete and not matches:
         matches = None
     same_version = history["producer"]["version"] == __version__
@@ -840,6 +885,7 @@ def verify_workflow_bundle(path, *, limits=None, tol=None):
             "evidence": fresh["evidence"],
         },
         "historical_results_supported": matches,
+        **comparison,
         "same_version_replay": {
             "status": "different_producer_version"
             if not same_version

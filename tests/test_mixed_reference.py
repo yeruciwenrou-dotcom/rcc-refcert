@@ -253,7 +253,7 @@ def test_uniform_diagonal_retains_small_rcc_and_archive_history(weights, tmp_pat
         assert report["historical_results_supported"]
         assert report["fresh_result"] == result
         assert report["calculator_revision"] == revision
-        assert report["current_calculator_revision"] == 10
+        assert report["current_calculator_revision"] == 11
 
 
 @pytest.mark.parametrize("h", [0.0, 2**-54, -(2**-54)])

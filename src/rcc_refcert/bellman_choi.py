@@ -6,8 +6,8 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .certificate_error import (
-    accepted_constant,
     certificate_scalar,
+    checked_constant,
     final_constant_check,
     kraus_scale,
     psd_deficit,
@@ -354,12 +354,11 @@ def verify_bellman_choi(
             for index, key in enumerate(keys)
         )
         if correction > 0:
-            correction = float(np.nextafter(candidate + correction, np.inf)) - candidate
-    check = final_constant_check(candidate, correction, tol)
+            correction = (
+                math.nextafter(candidate + float(correction), math.inf) - candidate
+            )
+    check, upper, bound = checked_constant(candidate, correction, tol)
     checks.append(check)
-    upper, bound = (None, correction)
-    if check.outcome is CheckOutcome.PASS:
-        upper, bound = accepted_constant(candidate, correction, tol)
     return BellmanChoiReport(
         certificate.name,
         check.outcome,

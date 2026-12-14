@@ -105,16 +105,19 @@ def _diagonal_marginal(state, keep):
     return result
 
 
-def _quantity(state, matrix, keep, g, weights=None):
+def _quantity(state, matrix, keep, g, weights, revision):
     axes = [i for i, label in enumerate(state.subsystem_labels) if label in keep]
     size = math.prod(state.subsystem_dims[i] for i in axes)
     if state.kind == "diagonal_exact":
         probabilities = _diagonal_marginal(state, axes)
-        entropy = -math.fsum(
-            float(p) * (math.log2(p.numerator) - math.log2(p.denominator))
-            for p in probabilities
-            if p
-        )
+        if revision >= 11:
+            entropy = diagonal.rational_entropy(probabilities)
+        else:
+            entropy = -math.fsum(
+                float(p) * (math.log2(p.numerator) - math.log2(p.denominator))
+                for p in probabilities
+                if p
+            )
         spectrum = {"probabilities_exact": [exact_text(p) for p in probabilities]}
     else:
         reduced = reduced_matrix(matrix, state.subsystem_dims, axes)
@@ -134,7 +137,9 @@ def _quantity(state, matrix, keep, g, weights=None):
         deficit = math.log2(size) - entropy
     else:
         marginal = diagonal.marginal(weights, state.subsystem_dims, axes)
-        deficit = diagonal.compare_weights(marginal, [1] * size)["D_bits"]
+        deficit = diagonal.compare_weights(marginal, [1] * size, revision=revision)[
+            "D_bits"
+        ]
         if deficit is None:
             raise InputError("uniform deficit below binary64 resolution")
 
@@ -217,7 +222,6 @@ def normalize_window_request(request, *, limits=None):
 
 def analyze_windows(request, *, limits=None):
     """Measure global and subsystem RCC for states on the declared reference scale."""
-    from .api import producer
     from .pvm import REQUEST, analyze_pvm_windows
     from .reference_series import REQUEST as SERIES_REQUEST
     from .reference_series import analyze_reference
@@ -226,6 +230,12 @@ def analyze_windows(request, *, limits=None):
         return analyze_reference(request, limits=limits)
     if isinstance(request, dict) and request.get("schema") == REQUEST:
         return analyze_pvm_windows(request, limits=limits)
+
+    return _analyze_windows(request, limits=limits)
+
+
+def _analyze_windows(request, *, limits, revision=diagonal.REVISION, diagonal_ids=None):
+    from .api import producer
 
     original, effective, states, scale, limits = normalize_window_request(
         request, limits=limits
@@ -273,8 +283,10 @@ def analyze_windows(request, *, limits=None):
             from .reference_identity import ExactState
 
             weights = ExactState(matrix, state.subsystem_dims).diagonal_weights
+        if weights is not None and diagonal_ids is not None:
+            diagonal_ids.add(record["id"])
         quantities = {
-            keep: _quantity(state, matrix, keep, scale["g_bits"], weights)
+            keep: _quantity(state, matrix, keep, scale["g_bits"], weights, revision)
             for keep in unique
         }
         global_q = quantities[tuple(labels)]
@@ -295,6 +307,7 @@ def analyze_windows(request, *, limits=None):
                     state.subsystem_dims,
                     [labels.index(v) for v in partition["left"]],
                     [labels.index(v) for v in partition["right"]],
+                    revision=revision,
                 )
                 if information is None:
                     raise InputError("partition information below binary64 resolution")
@@ -316,6 +329,7 @@ def analyze_windows(request, *, limits=None):
         "schema_version": 1,
         "kind": "window_analysis",
         "producer": producer(),
+        "diagonal_calculator_revision": revision,
         "artifact_role": "author_analysis",
         "run_id": uuid.uuid4().hex,
         "original_request": original,
@@ -415,7 +429,47 @@ def _close(a, b, tolerance=1e-10):
     return type(a) is type(b) and a == b
 
 
+def diagonal_readings_match(history, fresh, diagonal_ids):
+    """Require relative agreement for nonnegative diagonal readings, including zero."""
+
+    def agrees(old, new, fields):
+        return all(
+            type(old[k]) is float
+            and math.isclose(old[k], new[k], rel_tol=1e-10, abs_tol=0.0)
+            for k in fields
+        )
+
+    for old, new in zip(history["profiles"], fresh["profiles"]):
+        if new["id"] not in diagonal_ids:
+            continue
+        if old["global_quantity"] is None:
+            return False
+        pairs = [
+            (old["global_quantity"], new["global_quantity"]),
+            *zip(old["windows"], new["windows"]),
+        ]
+        if new["partition"] is not None:
+            if old["partition"] is None or not agrees(
+                old["partition"],
+                new["partition"],
+                ("total_correlation_bits", "total_correlation_scaled"),
+            ):
+                return False
+            pairs.extend(
+                (old["partition"][k], new["partition"][k]) for k in ("left", "right")
+            )
+        if any(
+            not agrees(x, y, ("entropy_deficit_bits", "rcc_main_term"))
+            for x, y in pairs
+        ):
+            return False
+    return True
+
+
 def check_window_history(history, *, limits):
+    revision = history.get("diagonal_calculator_revision", 10)
+    if type(revision) is not int or revision not in (10, diagonal.REVISION):
+        raise InputError("history: unsupported diagonal calculator revision")
     if history.get("rcc_main_term_unit", "st_R") != "st_R":
         raise InputError("history: expected rcc_main_term_unit to be st_R")
     _, effective, states, scale, _ = normalize_window_request(

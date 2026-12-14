@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 import numpy as np
 
 from .certificate_error import (
-    accepted_constant,
     certificate_scalar,
+    checked_constant,
     final_constant_check,
     kraus_scale,
     psd_deficit,
@@ -434,13 +435,10 @@ def verify_reference_potential(
         upper = float(upper_a @ (values + propagated))
         upper += roundoff_allowance(upper, len(keys))
         if upper > 0:
-            upper = float(np.nextafter(upper, np.inf))
+            upper = math.nextafter(upper, math.inf)
         correction = max(0.0, upper - constant)
-    check = final_constant_check(constant, correction, tol)
+    check, upper, bound = checked_constant(constant, correction, tol)
     checks.append(check)
-    upper, bound = (None, correction)
-    if check.outcome is CheckOutcome.PASS:
-        upper, bound = accepted_constant(constant, correction, tol)
     return CertificateReport(
         certificate.name,
         check.outcome,

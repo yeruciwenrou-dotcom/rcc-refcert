@@ -10,7 +10,7 @@ import numpy as np
 
 from .core import InputError, keys
 
-REVISION = 10
+REVISION = 11
 _PRECISIONS = (32, 80, 160, 320, 640)
 
 
@@ -37,7 +37,7 @@ def marginal(weights, dims, region):
     return np.asarray(table.sum(axis=axes), dtype=object).reshape(-1).tolist()
 
 
-def partition_information(weights, dims, left, right):
+def partition_information(weights, dims, left, right, *, revision=REVISION):
     """KL to the product of marginals in the specified tensor order."""
     joint = np.asarray(weights, dtype=object).reshape(dims).transpose((*left, *right))
     table = joint.reshape(math.prod(dims[i] for i in left), -1)
@@ -45,7 +45,9 @@ def partition_information(weights, dims, left, right):
     cols = table.sum(axis=0).tolist()
     # Products here are derived weights, potentially wider than the inputs.
     product = [x * y for x in rows for y in cols]
-    return compare_weights(joint.reshape(-1).tolist(), product)["D_bits"]
+    return compare_weights(joint.reshape(-1).tolist(), product, revision=revision)[
+        "D_bits"
+    ]
 
 
 def entropy(weights):
@@ -75,7 +77,7 @@ def _kl_term(ratio):
     return total
 
 
-def _weighted_term(mass, ratio):
+def _legacy_term(mass, ratio):
     if ratio > 2**512:
         # A tiny shared outcome can have an unrepresentable joint/product
         # ratio. Form its weighted contribution before conversion to float.
@@ -84,7 +86,47 @@ def _weighted_term(mass, ratio):
     return float(mass) * _kl_term(ratio)
 
 
-def compare_weights(target, reference, *, archived=False):
+# Work in units of 2**-512 nats so a correctly representable sum is
+# rounded in bits only after adding the nonnegative contributions.
+_SCALE = 1 << 512
+
+
+def rational_entropy(probabilities):
+    """Keep positive tails in the sum even when a probability rounds to zero."""
+
+    def term(p):
+        if p > Fraction(1, 2):
+            missing = 1 - p
+            if missing < Fraction(1, 1 << 64):
+                return float(missing * _SCALE) / math.log(2)
+            log_p = math.log1p(-float(missing)) / math.log(2)
+        else:
+            log_p = math.log2(p.numerator) - math.log2(p.denominator)
+        return -float(p * _SCALE) * log_p
+
+    return math.ldexp(math.fsum(term(p) for p in probabilities if p), -512)
+
+
+def _scaled_term(mass, ratio):
+    scaled = mass * _SCALE
+    if ratio < Fraction(1, 1 << 64):
+        # 0 <= r(1 - log r) < 3e-18. The kernel rounds to one even
+        # for positive rationals that would round to zero before log.
+        return float(scaled)
+    if ratio > 2**128:
+        # Form the target mass exactly. Splitting off the binary exponent
+        # also avoids subtracting logs of two very large integers.
+        exponent = ratio.numerator.bit_length() - ratio.denominator.bit_length()
+        log_ratio = exponent * math.log(2) + math.log(float(ratio / (1 << exponent)))
+        return float(scaled * ratio) * (log_ratio - 1) + float(scaled)
+    u = ratio - 1
+    if abs(u) < Fraction(1, 1 << 128):
+        # Higher terms are smaller than binary64 precision relative to u²/2.
+        return float(scaled * u * u / 2)
+    return float(scaled) * _kl_term(ratio)
+
+
+def compare_weights(target, reference, *, archived=False, revision=REVISION):
     """Resolve support before taking a logarithm or performing any rounding."""
     if any(p and not q for p, q in zip(target, reference)):
         return {
@@ -101,9 +143,10 @@ def compare_weights(target, reference, *, archived=False):
             if q
         ]
         largest = max(r for _, r in ratios)
-        d = math.fsum(
-            _weighted_term(Fraction(q, q_total), r) for q, r in ratios
-        ) / math.log(2)
+        kernel = _scaled_term if revision >= 11 else _legacy_term
+        d = math.fsum(kernel(Fraction(q, q_total), r) for q, r in ratios) / math.log(2)
+        if revision >= 11:
+            d = math.ldexp(d, -512)
         maximum = (
             math.log2(largest.numerator) - math.log2(largest.denominator)
             if largest > 2**512

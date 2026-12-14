@@ -433,6 +433,10 @@ Reference revision 9 resolves diagonal density defects and computes integer
 partition information by comparing the joint weights with the product of their
 marginals. Reference revision 10 uses the same comparison for the uniform
 deficit and partition information of exactly diagonal density matrices.
+Revision 11 scales the weighted terms before rounding, including cases where
+a positive reference probability or likelihood ratio would round to zero.
+Window results record this choice in `diagonal_calculator_revision`.
+Earlier window records omit the field and use the previous calculation for replay.
 For older revisions, `historical_results_supported` describes
 reproduction under the recorded calculation. Check `current_result_matches_archive`
 separately and use `fresh_result` for current decisions.

@@ -215,7 +215,7 @@ def analyze_reference(request, *, limits=None):
     return _analyze_reference(request, limits=limits, revision=diagonal.REVISION)
 
 
-def _analyze_reference(request, *, limits, revision):
+def _analyze_reference(request, *, limits, revision, diagonal_keys=None):
     """Evaluate uniform-reference RCC and relative entropy to a supplied density."""
     archived = revision == 5
     limits = WorkflowLimits.from_value(limits)
@@ -324,7 +324,9 @@ def _analyze_reference(request, *, limits, revision):
         references = {r: diagonal.marginal(sigma, dims, r) for r in regions}
         charges = {
             r: (
-                diagonal.compare_weights(ref, [1] * len(ref))["D_bits"]
+                diagonal.compare_weights(ref, [1] * len(ref), revision=revision)[
+                    "D_bits"
+                ]
                 if revision >= 7
                 else math.log2(dimension(r)) - diagonal.entropy(ref)
             )
@@ -379,12 +381,16 @@ def _analyze_reference(request, *, limits, revision):
         elif kind == "density" and revision >= 10:
             obj = exact_target if exact_target is not None else exact_reference
             weights = obj.diagonal_weights
+        if weights is not None and diagonal_keys is not None:
+            diagonal_keys.add(key)
         by_region = {}
         for region, ref in references.items():
             if exact_support:
                 target = diagonal.marginal(state, dims, region)
                 entropy, top = diagonal.entropy(target), max(target) / sum(target)
-                relative = diagonal.compare_weights(target, ref, archived=archived)
+                relative = diagonal.compare_weights(
+                    target, ref, archived=archived, revision=revision
+                )
                 if revision >= 9 and relative["status"] == "partial_numeric":
                     relative.update(
                         D_status="numerical_unresolved", Dmax_status="finite_numeric"
@@ -416,7 +422,9 @@ def _analyze_reference(request, *, limits, revision):
                     if exact_support
                     else diagonal.marginal(weights, dims, region)
                 )
-                uniform = diagonal.compare_weights(populations, [1] * len(populations))
+                uniform = diagonal.compare_weights(
+                    populations, [1] * len(populations), revision=revision
+                )
                 du = uniform["D_bits"]
                 uniform_dmax = uniform["Dmax_unsmoothed_bits"]
             else:
@@ -473,7 +481,11 @@ def _analyze_reference(request, *, limits, revision):
         if partition is not None:
             if weights is not None and revision >= 9:
                 mi = diagonal.partition_information(
-                    weights, dims, axes(partition["left"]), axes(partition["right"])
+                    weights,
+                    dims,
+                    axes(partition["left"]),
+                    axes(partition["right"]),
+                    revision=revision,
                 )
                 partial |= mi is None
             else:

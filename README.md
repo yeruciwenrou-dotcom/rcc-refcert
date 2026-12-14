@@ -77,7 +77,7 @@ On [Quafu](https://quafu-sqc.baqis.ac.cn)'s Baihua and Shenglian superconducting
 
 When we prepared a 104-qubit bipartite graph state, only **3 of 196,608** target shots passed all 52 stabilizer checks. The prespecified cutoff of at most 16 failures accepted **97.65% of target shots** and **0.34% of reference shots**.
 
-The statistical margin against five resets was **+35.505 percentage points**. A five-reset budget bounds the probability of any event by 2⁵ = 32 times its probability under the uniform reference. Underestimating the reference probability by just 0.1 percentage points would consume [3.2 percentage points of the margin](docs/EXPERIMENTAL_METHODS.md#work-one-budget-back-to-its-physical-meaning). On the same shots, a seven-site event gave a margin of **+20.913 percentage points** against one reset.
+Treating the 704 primary tasks as independent, we obtained a statistical margin of **+35.505 percentage points** against five resets. A five-reset budget bounds the probability of any event by 2⁵ = 32 times its probability under the uniform reference. Underestimating the reference probability by just 0.1 percentage points would consume [3.2 percentage points of the margin](docs/EXPERIMENTAL_METHODS.md#work-one-budget-back-to-its-physical-meaning). On the same shots, a seven-site event gave a margin of **+20.913 percentage points** against one reset.
 
 ### Shenglian experiments · up to 54 qubits
 

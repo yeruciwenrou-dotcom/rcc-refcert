@@ -245,3 +245,132 @@ def test_diagonal_roundtrip_zero_and_tiny(tmp_path):
         assert (expected > 0) == (n > 0)
         if n:
             assert "6.25669239e-19" in render_workflow_result(profile)
+
+
+@pytest.mark.parametrize("n", [0, 1074, 1075, 1076, 1100, 1200])
+def test_rare_population_window(n):
+    p = Fraction(1, 2**n) if n else Fraction(0)
+    r = load_workflow_template("window-state")
+    r.update(
+        states=[
+            {
+                "id": "q",
+                "state": StateInput.diagonal([1 - p, p], (2,), ("q",)).as_dict(),
+            }
+        ],
+        windows=[],
+        partition=None,
+    )
+    q = analyze_windows(r)["profiles"][0]["global_quantity"]
+    assert q["entropy_deficit_bits"] == 1
+    assert q["rcc_main_term"] == 0.5
+    if n == 1076:
+        assert q["entropy_bits"] == float("1.3308185524557751e-321")
+
+
+def test_representable_information_with_subnormal_reference(tmp_path):
+    # Both marginal probabilities are 2**-600. Their product rounds to zero.
+    a = 2**200
+    weights = [2**800 - 2 * a + 1, a - 1, a - 1, 1]
+    exact = ordinary(weights)
+    p = [float(Fraction(x, 2**800)) for x in weights]
+    numeric = ordinary(weights)
+    numeric["states"][0]["state"] = StateInput.numeric(
+        np.diag(p), (2, 2), ("A", "B")
+    ).as_dict()
+    expected = 5.977151204020082e-239
+    for r in (exact, numeric):
+        partition = analyze_windows(r)["profiles"][0]["partition"]
+        assert partition["total_correlation_bits"] == pytest.approx(
+            expected, rel=2e-14, abs=0
+        )
+    r = reference(p, True)
+    old = _calculate(r, revision=10)
+    assert next(iter(old["unique_states"].values()))["mutual_information_bits"] < 1e-300
+    archive = tmp_path / "prior.rccbundle"
+    _write_json_bundle(
+        archive,
+        r,
+        old,
+        version=6,
+        kind=r["schema"],
+        request_digest=digest(r, document=True),
+        author=producer(),
+        index=_index(r, old, 10),
+        overwrite=False,
+    )
+    check = verify_analysis_bundle(archive)
+    assert check["historical_results_supported"]
+    assert not check["current_result_matches_archive"]
+    assert next(iter(check["fresh_result"]["unique_states"].values()))[
+        "mutual_information_bits"
+    ] == pytest.approx(expected, rel=2e-14, abs=0)
+
+
+@pytest.mark.parametrize("invalid", [0.0, -1e-11])
+def test_strict_diagonal_replay(invalid, tmp_path):
+    w = 2**17
+    weights = [w + 1, w - 1, w - 1, w + 1]
+    for r in (reference(weights, True), ordinary(weights)):
+        out = analyze_windows(r)
+        if "profiles" in out:
+            out["profiles"][0]["partition"]["total_correlation_bits"] = invalid
+        else:
+            next(iter(out["unique_states"].values()))["mutual_information_bits"] = (
+                invalid
+            )
+        with pytest.raises(InputError, match="differs from recalculation"):
+            save_workflow_bundle(tmp_path / "wrong.rccbundle", r, out)
+
+
+def test_rounded_certificate_bounds_must_be_finite():
+    from rcc_refcert import ReferencePotentialCertificate
+    from rcc_refcert.bounds.terminal_model import build_terminal_model
+
+    huge = 1.797693134772431e308
+    model = make_dephase_or_halt_model()
+    c = make_dephase_bellman_choi_certificate(model)
+    c.constant = huge
+    reports = [verify_bellman_choi(model, c)]
+    model = build_terminal_model()
+    key = ("s", "q")
+    for a, v in [(huge, 1.0), (1.0, huge)]:
+        cert = ReferencePotentialCertificate(
+            theta={key: model.reference_state.copy()},
+            a={key: a},
+            transition_coefficients={},
+            halt_coefficients={key: 1.0},
+            potential={key: v},
+        )
+        reports.append(verify_reference_potential(model, cert))
+    for report in reports:
+        assert report.outcome == CheckOutcome.INCONCLUSIVE
+        assert report.constant is None
+        assert report.constant_error_bound is None
+
+
+def test_window_replay_before_scaled_terms(tmp_path):
+    from rcc_refcert.bundle_cli import render_bundle_report
+    from rcc_refcert.workflows.windows import _analyze_windows
+
+    a = 2**200
+    r = ordinary([2**800 - 2 * a + 1, a - 1, a - 1, 1])
+    old = _analyze_windows(r, limits=None, revision=10)
+    del old["diagonal_calculator_revision"]
+    path = tmp_path / "old-window.rccbundle"
+    _write_json_bundle(
+        path,
+        {"original": r, "effective": old["effective_request"]},
+        old,
+        version=2,
+        kind=old["kind"],
+        request_digest=digest(old["effective_request"]),
+        author=old["producer"],
+        overwrite=False,
+    )
+    checked = verify_analysis_bundle(path)
+    assert checked["historical_results_supported"]
+    assert checked["historical_result"] == old
+    assert checked["same_version_replay"]["status"] == "match"
+    assert not checked["current_result_matches_archive"]
+    assert "gives different values" in render_bundle_report(checked)

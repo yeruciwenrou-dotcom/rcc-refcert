@@ -29,14 +29,17 @@ def _current_revision(request):
     return reference_diagonal.REVISION
 
 
-def _calculate(request, limits=None, *, revision=None):
+def _calculate(request, limits=None, *, revision=None, diagonal_keys=None):
     if request.get("schema") == TASK_REQUEST:
         return _analyze_tasks(request, revision=revision or TASK_REVISION)
     if request.get("schema") == REFERENCE_REQUEST:
         from .reference_series import _analyze_reference
 
         return _analyze_reference(
-            request, limits=limits, revision=revision or _current_revision(request)
+            request,
+            limits=limits,
+            revision=revision or _current_revision(request),
+            diagonal_keys=diagonal_keys,
         )
     raise InputError("no installed calculator for this research request")
 
@@ -69,7 +72,9 @@ def _index(request, result, revision=None):
     return index
 
 
-def _same(stored, fresh, field=None, *, archived=False, diagonal=False):
+def _same(
+    stored, fresh, field=None, *, archived=False, diagonal=False, diagonal_keys=()
+):
     if type(stored) is not type(fresh):
         return False
     if isinstance(fresh, dict):
@@ -79,7 +84,15 @@ def _same(stored, fresh, field=None, *, archived=False, diagonal=False):
             (
                 stored[k] == v
                 if k in ("frames", "g_bits")
-                else _same(stored[k], v, k, archived=archived, diagonal=diagonal)
+                else _same(
+                    stored[k],
+                    v,
+                    k,
+                    archived=archived,
+                    diagonal=diagonal
+                    or (field == "unique_states" and k in diagonal_keys),
+                    diagonal_keys=diagonal_keys,
+                )
             )
             for k, v in fresh.items()
         )
@@ -140,7 +153,9 @@ def _same_structure(a, b, field=None):
 
 def save_research_bundle(path, request, result, *, overwrite=False, limits=None):
     """Validate the supplied result and atomically publish a portable schema-6 bundle."""
-    if not _same(result, _calculate(request, limits)):
+    diagonal_keys = set()
+    fresh = _calculate(request, limits, diagonal_keys=diagonal_keys)
+    if not _same(result, fresh, diagonal_keys=diagonal_keys):
         raise InputError("supplied result differs from recalculation")
     return _write_json_bundle(
         path,
@@ -178,7 +193,7 @@ def _load(path):
         supported = range(5, current + 1)
     else:
         # Revisions 7 and 8 applied only to integer weights.
-        supported = (5, 6, 9, current)
+        supported = (5, 6, 9, 10, current)
     if type(revision) is not int or revision not in supported:
         raise BundleFormatError("unsupported recorded calculator revision")
     if (
@@ -210,7 +225,10 @@ def verify_research_bundle(path, *, limits=None, tol=None):
     if tol is not None:
         raise InputError("schema 6 uses its recorded comparison policy")
     manifest, request, history = _load(path)
-    fresh = _calculate(request, limits)
+    # Identify strict diagonal states from the recalculated inputs, never
+    # from a flag supplied in the archived result.
+    diagonal_keys = set()
+    fresh = _calculate(request, limits, diagonal_keys=diagonal_keys)
     revision = manifest["index"].get("calculator_revision", 1)
     current_revision = _current_revision(request)
     recorded = (
@@ -224,7 +242,8 @@ def verify_research_bundle(path, *, limits=None, tol=None):
         if request["schema"] == REFERENCE_REQUEST
         else revision != current_revision
     )
-    matched = _same(history, recorded, archived=legacy)
+    recorded_keys = diagonal_keys if revision >= 10 else ()
+    matched = _same(history, recorded, archived=legacy, diagonal_keys=recorded_keys)
     if (
         not matched
         and request["schema"] == REFERENCE_REQUEST
@@ -235,7 +254,9 @@ def verify_research_bundle(path, *, limits=None, tol=None):
         # The scientific schema and object identities must match before comparing fields.
         if _same_structure(history, recorded):
             comparison = comparable_reference_history(history, recorded)
-            matched = _same(comparison, recorded, archived=legacy)
+            matched = _same(
+                comparison, recorded, archived=legacy, diagonal_keys=recorded_keys
+            )
     precision = []
     if (
         not matched
@@ -258,7 +279,11 @@ def verify_research_bundle(path, *, limits=None, tol=None):
         "calculator_revision": revision,
         "current_calculator_revision": current_revision,
         **(
-            {"current_result_matches_archive": _same(history, fresh)}
+            {
+                "current_result_matches_archive": _same(
+                    history, fresh, diagonal_keys=diagonal_keys
+                )
+            }
             if revision != current_revision
             else {}
         ),

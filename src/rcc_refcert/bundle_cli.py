@@ -114,6 +114,11 @@ def render_bundle_report(report: dict) -> str:
                         f"Historical results supported: {_historical_support(report['historical_results_supported'])}",
                     ]
                 )
+            if report.get("current_result_matches_archive") is False:
+                lines.append(
+                    f"Window calculator revision {report['current_calculator_revision']} "
+                    "gives different values. The current calculation follows."
+                )
             lines.append(render_result(report["fresh_result"]).rstrip())
         return "\n".join(lines) + "\n"
     lines = [
