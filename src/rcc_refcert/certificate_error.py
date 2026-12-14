@@ -2,10 +2,27 @@
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 from .quantum import Array, hermitian_part
 from .status import CheckOutcome, CheckResult
+
+
+def certificate_scalar(value: object) -> float | None:
+    """Admit real scalars supported by the certificate archive, before coercion."""
+    if type(value) not in (int, float) and not (
+        isinstance(value, np.generic)
+        and value.dtype.kind in "iuf"
+        and value.dtype.itemsize <= 8
+    ):
+        return None
+    try:
+        number = float(value)
+    except (OverflowError, ValueError, TypeError):
+        return None
+    return number if np.isfinite(number) and number >= 0 else None
 
 
 def roundoff_allowance(scale: float, size: int, operations: int = 1) -> float:
@@ -16,7 +33,10 @@ def roundoff_allowance(scale: float, size: int, operations: int = 1) -> float:
 def psd_deficit(matrix: Array, scale: float, operations: int = 1) -> float:
     """One-sided spectral deficit, including a working-precision allowance."""
     minimum = float(np.linalg.eigvalsh(hermitian_part(matrix)).min())
-    return max(0.0, roundoff_allowance(scale, len(matrix), operations) - minimum)
+    allowance = roundoff_allowance(scale, len(matrix), operations)
+    if not (math.isfinite(minimum) and math.isfinite(allowance)):
+        return math.inf
+    return max(0.0, allowance - minimum)
 
 
 def reference_floor(reference: Array) -> float:
@@ -96,11 +116,40 @@ def final_constant_check(
     )
 
 
-def accepted_constant(
-    candidate: float, correction: float, tol: float
-) -> tuple[float, float]:
-    """Reserve the accepted error budget in the returned upper constant."""
-    if correction == 0:
-        return candidate, 0.0
-    upper = float(np.nextafter(candidate + tol * max(1.0, candidate), np.inf))
-    return upper, upper - candidate
+def checked_constant(
+    candidate: float, correction: float | None, tol: float
+) -> tuple[CheckResult, float | None, float | None]:
+    """Validate the rounded upper bound as well as the residual budget."""
+    check = final_constant_check(candidate, correction, tol)
+    if check.outcome is not CheckOutcome.PASS:
+        return (
+            check,
+            None,
+            correction
+            if correction is not None and math.isfinite(correction)
+            else None,
+        )
+    upper = (
+        candidate
+        if correction == 0
+        else math.nextafter(
+            float(candidate) + float(tol) * max(1.0, float(candidate)), math.inf
+        )
+    )
+    error = upper - candidate
+    if not math.isfinite(upper) or not math.isfinite(error):
+        return (
+            CheckResult(
+                "constant-error-budget",
+                CheckOutcome.INCONCLUSIVE,
+                "the rounded upper constant or its error exceeds binary64 range",
+            ),
+            None,
+            None,
+        )
+    return check, upper, error
+
+
+def kraus_scale(kraus):
+    """Operand scale for a sum of conjugations, before cancellation."""
+    return sum(float(np.linalg.norm(k, ord=2)) ** 2 for k in kraus)

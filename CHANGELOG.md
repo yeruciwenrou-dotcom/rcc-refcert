@@ -1,8 +1,150 @@
 # Changelog
 
+<a id="050"></a>
+
+## 0.5.0rc12
+
+RefCert 0.5 extends Reference-Contingent Complexity (RCC) workflows from
+small-register studies to **noisy many-qubit quantum processors**, **general
+physical and thermal references**, and **reusable experimental protocols**.
+
+We developed and tested this release in experiments using **104 qubits on
+Baihua** and **up to 54 qubits on Shenglian** through
+[Quafu](https://quafu-sqc.baqis.ac.cn). We recorded over **7 million shots**
+across the two experiments
+([results](README.md#experiments-on-quantum-processors)). It lets you audit
+reset budgets directly from raw counts, compare state series against thermal or
+exact diagonal backgrounds, and carry verified models across acquisitions.
+
+### Hardware-scale complexity bounds (up to 1,024 measured bits)
+
+- **Audit pure-reset budgets directly from raw task counts.** Evaluate sparse
+  joint histograms of up to **1,024 measured bits** with named or JSON-defined
+  events (`builtin:even_parity_chain`, `builtin:exact_bitstring`,
+  `builtin:ghz_z_support`, parity checks, conjunctions, and threshold
+  conditions) using `bound counts`. Because applying the same noisy measurement
+  to target and reference preserves the reset-budget bound, RefCert tests the budget without
+  inverting a readout matrix, reports how much directional bias the margin can
+  tolerate (weighting reference-arm bias by $2^k$ for a $k$-reset budget), and
+  separates statistical endpoint coverage from physical model exclusion
+  ([task-count workflow](docs/REPLAY_RESEARCH_INPUTS.md#test-a-reset-budget-and-reuse-its-definitions)).
+- **Plan independent task allocations before acquisition.** `bound plan-tasks`
+  (`plan_task_counts`) computes minimal target/reference task splits for a
+  declared $k$-reset budget and tail risks, accounting for the $2^k$
+  amplification of reference uncertainty ([task planning](docs/REPLAY_RESEARCH_INPUTS.md#plan-independent-tasks)).
+- **Paired contrasts, fixed-weight mixtures, and binary readout calibration.**
+  Compare matched preparations under independent pairs or time blocks
+  (`paired_geometric_v1`, `paired_hoeffding_v1`), combine stratified groups
+  with exact design weights and shared reference arms under a unified
+  family-wise coverage bound (`stratified_task_geometric_v1`), or propagate
+  finite-sample binary readout calibration from two known probes
+  (`finite_binary_cp_v1`, assuming fixed sample sizes and i.i.d. shots within
+  each series). Independent-task designs accommodate correlated shots within
+  each task ([paired](docs/REPLAY_RESEARCH_INPUTS.md#compare-paired-event-rates),
+  [stratified](docs/REPLAY_RESEARCH_INPUTS.md#mix-fixed-strata-and-reuse-reference-evidence),
+  [calibration](docs/REPLAY_RESEARCH_INPUTS.md#propagate-finite-binary-readout-calibration)).
+- **Experimental circuits and measurement protocols.** The new
+  [experimental methods guide](docs/EXPERIMENTAL_METHODS.md) compares five
+  hardware designs, works a 104-qubit five-reset budget back to its calibration
+  requirement, and documents the
+  [large-circuit protocol](docs/EXPERIMENTAL_METHODS.md#measuring-large-quantum-circuits),
+  covering simultaneous-readout layout screening, threshold choice, task
+  allocation, scoring two events on the same 104-bit shots, and fixed-width
+  Shenglian controls.
+
+### General physical and thermal references
+
+- **Compare state series against thermal and exact diagonal backgrounds.**
+  Import ket or density-matrix trajectories from NumPy `.npz` archives
+  (`window import-series`) or Python (`reference_series_from_npz`,
+  `density_series_request`, `diagonal_series_request`) to compare whole systems
+  and subsystems against a supplied Gibbs thermal state or exact integer
+  diagonal weights, or hold the target fixed while varying the reference
+  temperature or weights ([state-series guide](docs/REPLAY_RESEARCH_INPUTS.md#compare-a-state-series-with-a-physical-reference)).
+- **Decompose structural distance with explicit numerical diagnostics.**
+  Reports give relative entropy, unsmoothed max-relative entropy, background
+  reference charge, and the signed reference-transformation defect in bits
+  alongside the uniform-reference RCC reading in R-structons, with CSV, JSON,
+  and figure exports (SVG, PNG, PDF). Exact integer weights use exact support
+  checks and adaptive-precision sign resolution; floating-point thermal
+  references add low-temperature conditioning and support diagnostics. In CSV
+  exports, separate status fields for relative entropy (`D_status`), unsmoothed
+  max-relative entropy (`Dmax_status`), and the signed defect
+  (`transfer_defect_status`) show which values remain resolved
+  [near a spectrum boundary](docs/REPLAY_RESEARCH_INPUTS.md#replaying-near-a-spectrum-boundary).
+
+### Reusable protocols and offline modeling guide
+
+- **Offline modeling guide and proof worksheet.** Run `rcc-refcert guide` to
+  locate the installed [modeling guide](docs/AGENT_GUIDE.md). Run
+  `rcc-refcert --help` for the paths to both the guide and the
+  [model proof worksheet](docs/MODEL_PROOF_OBLIGATION.md). Use
+  `rcc-refcert bound template model-proof` to print the editable JSON template
+  and `rcc-refcert bound template model-proof-schema` to print its schema.
+  We also optimized the guide, worksheet, and templates for use with your own
+  AI agent.
+- **Plain-text definition libraries (`builtin:` and `--defs-dir`) and next-batch
+  scaffolding.** Keep reusable model, reference, and event definitions as
+  plain-text JSON files in a local `--defs-dir` directory alongside the
+  installed `builtin:` seeds. RefCert expands and snapshots every definition
+  with its SHA-256 digest inside each schema-6 `.rccbundle`, so updating your
+  local library never alters historical replay. For schema-6 task-count
+  bundles, `bundle scaffold-next` verifies the archived calculation and exports
+  its reusable definitions into a fresh next-batch request, clearing prior task
+  rosters, counts, bit mappings, and coverage declarations so new batches
+  require their own evidence
+  ([reuse a model](docs/AGENT_GUIDE.md#reuse-a-model-in-a-new-acquisition),
+  [named definitions](docs/REPLAY_RESEARCH_INPUTS.md#declare-the-measured-event-by-name)).
+
+### New physics and external-data examples
+
+- **Equal-entropy states with different optimal costs.**
+  [`examples/isoentropic_spectral_skew.py`](examples/isoentropic_spectral_skew.py)
+  constructs two three-qubit targets with identical 2-bit entropy that require
+  1 and 2 paid pure resets from a maximally mixed register at trace-distance
+  tolerance 1/20.
+- **Thermal references and quantum quenches.**
+  [`examples/tfd_thermal_reference.py`](examples/tfd_thermal_reference.py)
+  compares a thermal-field double marginal against its own and a colder Gibbs
+  state; `examples/qutip_reference_quench.py`
+  ([six-spin QuTiP quench guide](docs/REPLAY_RESEARCH_INPUTS.md#run-the-six-spin-qutip-example))
+  tracks a six-spin transverse-field Ising quench under a Gibbs reference where
+  a local Pauli flip leaves uniform-reference readings unchanged while shifting
+  the thermal comparison.
+- **Published hardware counts and Bell-test reader.** Packaged counts and
+  script for comparing two preparations on
+  [IBM Osaka (`pc001`)](docs/REPLAY_RESEARCH_INPUTS.md#compare-two-preparations-on-ibm-osaka),
+  plus a SHA-256-verified reader script for the public
+  [2015 Delft Bell archive](docs/REPLAY_RESEARCH_INPUTS.md#delft-bell-counts)
+  (original `data.zip` obtained separately).
+- **Tightened benchmarks and full-spectrum comparison.** Added the
+  64-eigenvalue [full-spectrum comparison](docs/FINITE_DATA_STUDIES.md#full-spectrum-comparison)
+  for the noisy six-qubit cluster state and the untouched-qubit marginal proof
+  closing the `[4, 5]` cyclic-reset gap at tolerance 11/25
+  ([why five slots are necessary](docs/COST_AND_WINDOWS.md#why-five-slots-are-necessary)).
+
+### Reproducibility and compatibility
+
+- **Dual-view replay and source-revision provenance.** Verification replays
+  archived analyses under their recorded numerical policy and reports
+  `fresh_result` alongside `historical_result`. Container schema-6 bundles
+  preserve `producer.source_revision` across inspection and verification, and
+  wheels and source distributions record their build commit in
+  `rcc-refcert --version` ([record the software revision](docs/ANALYSIS_BUNDLES.md#record-the-software-revision)).
+- **Backward compatibility.** RefCert still reads container schemas 1–5.
+  For very weak correlations, a diagonal window analysis saved by 0.3 or
+  0.4 may report zero where 0.5 resolves a positive value. In that case
+  `bundle verify` can complete the new calculation and exit with code `1`
+  because the historical result differs. Use the original version to
+  reproduce the saved result ([window replay limits](docs/ANALYSIS_BUNDLES.md#complete-cost-and-window-workflows)).
+  State-series and task-count bundles
+  use **container schema 6** and require **0.5.0 or later** (`0.5.0rc12` for
+  the current release candidate); see the
+  [compatibility table](docs/ANALYSIS_BUNDLES.md).
+
 <a id="040"></a>
 
-## 0.4.0
+## 0.4.0 (2026-11-28)
 
 You can now plan a measurement around the preparation cost you want to rule
 out and bound differences in RCC between states measured in the same classical
@@ -97,12 +239,9 @@ Start with the [cost and window guide](docs/COST_AND_WINDOWS.md) or the
   readable and verifiable.
 - New cost/window bundles use container schema 2. Recipients need **0.3.0 or
   later**; see the [recipient guide](docs/ANALYSIS_BUNDLES.md).
-- **Early development exports only:** numerical models with transitions between
-  control blocks must be re-exported from the original `FiniteControlModel`
-  if they use the ambiguous schema-1 format from the first development build.
-  The numerical-model format is separate from the bundle container;
-  [migration details](docs/COST_AND_WINDOWS.md#numerical-models-and-candidate-diagnostics)
-  explain the distinction.
+- For schema-1 numerical models with transitions between control blocks,
+  [re-export the original model](docs/COST_AND_WINDOWS.md#numerical-models-and-candidate-diagnostics)
+  to record edge directions explicitly.
 
 The existing terminal-state bound route and frozen reference values retain
 their meaning. The new cost workflow uses additional model and candidate

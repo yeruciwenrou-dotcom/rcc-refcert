@@ -17,6 +17,7 @@ from .information import (
 from .planning import plan_counts
 from .records import validate_record
 from .scalar import BudgetError, InputError, UnsupportedContract
+from .task_planning import plan_task_counts
 
 __all__ = [
     "BudgetError",
@@ -34,6 +35,7 @@ __all__ = [
     "hoeffding_upper",
     "load_template",
     "plan_counts",
+    "plan_task_counts",
     "prepare_effect_protocol",
     "prepare_protocol",
     "projection_information",

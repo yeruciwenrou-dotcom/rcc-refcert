@@ -339,3 +339,42 @@ def test_unresolved_window_is_partial(tmp_path):
     result["execution"]["state"] = "completed"
     with pytest.raises(ValueError, match="history"):
         save_workflow_bundle(tmp_path / "incorrect.rccbundle", request, result)
+
+
+def test_task_bundle_rejects_one_excess_byte_without_replacing_archive(
+    tmp_path, monkeypatch
+):
+    from zipfile import ZipFile
+
+    from rcc_refcert import bound_from_counts
+    from rcc_refcert.bounds.cli import load_template
+    from rcc_refcert.bundle_storage import BundleFormatError
+    from rcc_refcert.workflows import bundles
+
+    request = load_template("task-counts")
+    result = bound_from_counts(request)
+    destination = tmp_path / "counts.rccbundle"
+    save_workflow_bundle(destination, request, result)
+    before = destination.read_bytes()
+    with ZipFile(destination) as archive:
+        total = sum(item.file_size for item in archive.infolist())
+    monkeypatch.setattr(bundles, "MAX_UNCOMPRESSED_BYTES", total - 1)
+    with pytest.raises(BundleFormatError, match="uncompressed size"):
+        save_workflow_bundle(destination, request, result, overwrite=True)
+    assert destination.read_bytes() == before
+    with pytest.raises(BundleFormatError, match="uncompressed size"):
+        verify_analysis_bundle(destination)
+
+
+def test_large_task_request_uses_matching_reader_and_writer_limits(monkeypatch):
+    from rcc_refcert.workflows import core
+
+    monkeypatch.setattr(core, "TASK_REQUEST_BYTES", 12)
+    value = {"x": "abcd"}
+    encoded = canonical_bytes(value, document=True, task_counts=True)
+    assert len(encoded) == 12
+    assert read_json(encoded, document=True, task_counts=True) == value
+    with pytest.raises(BudgetError, match="12-byte"):
+        canonical_bytes({"x": "abcde"}, document=True, task_counts=True)
+    with pytest.raises(BudgetError, match="12-byte"):
+        read_json(encoded + b" ", document=True, task_counts=True)

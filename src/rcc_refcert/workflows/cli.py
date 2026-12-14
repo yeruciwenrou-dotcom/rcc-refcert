@@ -50,21 +50,40 @@ def add_commands(commands):
                 default="window-state",
                 choices=(
                     "window-state",
+                    "reference-series",
                     "pvm-counts",
                     "bell-ghz-counts",
                     "product-counts",
                     "retained-counts",
                 ),
             )
+            series = sub.add_parser(
+                "import-series",
+                help="read named arrays from an NPZ and print a portable reference-analysis request",
+            )
+            series.add_argument(
+                "input",
+                type=Path,
+                help="NPZ containing kets or density matrices, coordinates and reference density",
+            )
+            series.add_argument(
+                "spec",
+                type=Path,
+                help="JSON with array names, subsystem layout, windows and scale",
+            )
             freeze = sub.add_parser(
                 "prepare-protocol",
                 help="freeze a complete PVM acquisition before collecting counts",
             )
-            freeze.add_argument("input", type=Path)
+            freeze.add_argument(
+                "input",
+                type=Path,
+                help="one PVM acquisition protocol in JSON, e.g. batches[0].protocol from the pvm-counts template",
+            )
         analyze_help = (
             "test which programs reach the target and report the available cost bounds"
             if name == "cost"
-            else "map subsystem complexity from a state or bound window RCC from measured counts"
+            else "analyze state series against global and reduced references, or bound window RCC from counts"
         )
         analyze = sub.add_parser("analyze", help=analyze_help, description=analyze_help)
         analyze.add_argument("input", type=Path, help="JSON analysis request")
@@ -85,12 +104,21 @@ def add_commands(commands):
             help="text line width, 40–240 columns (default: 80)",
         )
         _output_options(analyze)
+        condition = " Requires computed trajectory windows." if name == "cost" else ""
         analyze.add_argument(
             "--plot",
             type=Path,
-            help="save window values as SVG, PNG or PDF; requires the plots extra",
+            help="Save window values as SVG, PNG or PDF with the plots extra."
+            + condition,
         )
-        analyze.add_argument("--csv", type=Path, help="save window quantities as CSV")
+        analyze.add_argument(
+            "--csv", type=Path, help="Save window quantities as CSV." + condition
+        )
+        if name == "window":
+            analyze.epilog = (
+                "A completed reference-series run may exit 0 with individual quantities "
+                "unresolved. Check analysis_state and the status of each quantity."
+            )
         if name == "cost":
             compare = sub.add_parser(
                 "compare",
@@ -186,7 +214,11 @@ def add_commands(commands):
         "prepare-protocol",
         help="freeze a study measurement and wire mapping before collecting counts",
     )
-    freeze.add_argument("input", type=Path)
+    freeze.add_argument(
+        "input",
+        type=Path,
+        help="one study acquisition protocol in JSON, e.g. acquisitions.A.protocol from the cluster template",
+    )
     convert = sub.add_parser(
         "import-counts",
         help="reorder raw counts or joint shots using an explicit register layout",
@@ -286,6 +318,15 @@ def _same_location(left, right):
 def validate_output_paths(sources, destinations):
     if not destinations:
         return
+    destinations = [Path(p) for p in destinations if p is not None]
+    for path in destinations:
+        if path.exists() and not path.is_file():
+            raise InputError(f"Output {path} must name a file.")
+        parent = next((p for p in path.absolute().parents if p.exists()), None)
+        if parent is not None and not parent.is_dir():
+            raise InputError(f"Output parent {parent} must be a directory.")
+        if parent is not None and not os.access(parent, os.W_OK | os.X_OK):
+            raise InputError(f"Output parent {parent} must be writable.")
     outputs = [(path, _path_location(path)) for path in destinations]
     for source in sources:
         src = _path_location(source)
@@ -295,6 +336,13 @@ def validate_output_paths(sources, destinations):
                     f"Output {path} would replace input {source}. Choose a different output path."
                 )
     for (first, left), (second, right) in combinations(outputs, 2):
+        if (
+            first.resolve() in second.resolve().parents
+            or second.resolve() in first.resolve().parents
+        ):
+            raise InputError(
+                "One output file would have to be a directory for another output."
+            )
         if _same_location(left, right):
             raise InputError(
                 f"Outputs {first} and {second} would use the same file. Choose distinct output paths."
@@ -362,7 +410,26 @@ def _delivery_failed(result, name, path, exc):
 
 def run(arguments):
     run_id = uuid.uuid4().hex
+    series_request = (
+        arguments.command == "window" and arguments.workflow_command == "import-series"
+    )
     try:
+        if (
+            arguments.command == "window"
+            and arguments.workflow_command == "import-series"
+        ):
+            from .reference_npz import reference_series_from_npz
+
+            spec = _read_request(arguments.spec)
+            print(
+                json.dumps(
+                    reference_series_from_npz(
+                        arguments.input, **mapping(spec, "series spec")
+                    ),
+                    allow_nan=False,
+                )
+            )
+            return 0
         if (
             arguments.command == "study"
             and arguments.workflow_command == "import-counts"
@@ -417,13 +484,25 @@ def run(arguments):
             else:
                 from .pvm import prepare_pvm_protocol as prepare
 
-            print(
-                json.dumps(
-                    prepare(_read_request(arguments.input, pvm_protocol=True)),
-                    indent=2,
-                    ensure_ascii=False,
-                )
-            )
+            protocol = _read_request(arguments.input, pvm_protocol=True)
+            if isinstance(protocol, dict):
+                if (
+                    arguments.command == "study"
+                    and protocol.get("schema") == "rcc-refcert.finite-study"
+                ):
+                    raise InputError(
+                        "Supply one acquisition protocol. Extract acquisitions.<setting>.protocol "
+                        "from the request, e.g. acquisitions.A.protocol for the cluster template."
+                    )
+                if (
+                    arguments.command == "window"
+                    and protocol.get("schema") == "rcc-refcert.pvm-windows"
+                ):
+                    raise InputError(
+                        "Supply one PVM acquisition protocol. Extract batches[0].protocol "
+                        "for the first acquisition, or select another batch by index."
+                    )
+            print(json.dumps(prepare(protocol), indent=2, ensure_ascii=False))
             return 0
         if arguments.command == "probe":
             from .probes import export_probe, list_probes, load_probe
@@ -474,6 +553,9 @@ def run(arguments):
         else:
             request = _read_request(arguments.input)
             mapping(request, "analysis request")
+            series_request = (
+                request.get("schema") == "rcc-refcert.reference-analysis-request"
+            )
             limits = None
             overrides = {
                 name: getattr(arguments, name)
@@ -512,10 +594,18 @@ def run(arguments):
                     windows = result.get("windows") or {}
                 else:
                     result = windows = analyze_windows(request, limits=limits)
+                if windows.get("kind") == "reference_analysis":
+                    result = dict(
+                        windows
+                    )  # Keep file-delivery diagnostics outside the replayable science.
                 for name, path in (("csv", arguments.csv), ("plot", arguments.plot)):
                     if path is None:
                         continue
-                    if windows.get("kind") not in ("window_analysis", "pvm_windows"):
+                    if windows.get("kind") not in (
+                        "window_analysis",
+                        "pvm_windows",
+                        "reference_analysis",
+                    ):
                         _delivery_failed(
                             result,
                             name,
@@ -542,8 +632,17 @@ def run(arguments):
             run_id = result["run_id"]
             if arguments.bundle is not None:
                 try:
+                    archive_result = (
+                        windows
+                        if result.get("kind") == "reference_analysis"
+                        else result
+                    )
                     save_workflow_bundle(
-                        arguments.bundle, request, result, overwrite=arguments.overwrite
+                        arguments.bundle,
+                        request,
+                        archive_result,
+                        **({"limits": limits} if series_request else {}),
+                        overwrite=arguments.overwrite,
                     )
                 except (ValueError, TypeError, KeyError, OSError, OverflowError) as exc:
                     # Delivery failure must not erase an already computed result.
@@ -575,7 +674,10 @@ def run(arguments):
         return (
             0
             if result.get("execution", {"state": "completed"})["state"] == "completed"
-            and result.get("analysis_state") != "partial"
+            and (
+                result.get("kind") == "reference_analysis"
+                or result.get("analysis_state") != "partial"
+            )
             else 1
         )
     except KeyboardInterrupt:
@@ -591,10 +693,10 @@ def run(arguments):
             "estimate": _resource_diagnostic(exc.estimate),
             "limit": _resource_diagnostic(exc.limit),
         }
-        status = 3
+        status = 1 if series_request else 3
     except BudgetError as exc:
         error = {"state": "resource_limited", "message": str(exc)}
-        status = 3
+        status = 1 if series_request else 3
     except GainCertificateError as exc:
         state = (
             "certificate_failed"

@@ -303,3 +303,26 @@ def test_repackaging_preserves_the_calculating_producer(tmp_path):
     checked = verify_analysis_bundle(path)
     assert checked["historical_results_supported"]
     assert checked["same_version_replay"]["status"] == "different_producer_version"
+
+
+@pytest.mark.parametrize("damage", ["manifest", "crc"])
+def test_bad_archive_reports_invalid_input(tmp_path, capsys, damage):
+    from rcc_refcert.cli import main
+
+    path, _, _ = _saved(tmp_path)
+    with zipfile.ZipFile(path) as archive:
+        members = {n: archive.read(n) for n in archive.namelist()}
+    if damage == "manifest":
+        members["manifest.json"] = b"[]"
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_STORED) as archive:
+        for name, data in members.items():
+            archive.writestr(name, data)
+    if damage == "crc":
+        data = members["request.json"]
+        raw = path.read_bytes()
+        assert raw.count(data) == 1
+        path.write_bytes(raw.replace(data, b"!" + data[1:]))
+    for command in ("inspect", "verify"):
+        assert main(["bundle", command, str(path), "--format", "json"]) == 2
+        captured = capsys.readouterr()
+        assert json.loads(captured.out or captured.err)["state"] == "invalid_input"

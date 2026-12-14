@@ -21,7 +21,16 @@ from .scalar import (
 
 
 def load_template(name: str = "spectrum") -> dict:
-    """Return a fresh installed example; counts are explicitly synthetic."""
+    """Load a JSON input template. Templates with observations use synthetic counts."""
+    if name in {"model-proof", "model-proof-schema"}:
+        from ..guides import guide_directory
+
+        filename = (
+            "model-proof-reset.json"
+            if name == "model-proof"
+            else "model-proof.schema.json"
+        )
+        return json.loads((guide_directory() / filename).read_text(encoding="utf-8"))
     if name == "sample-plan":
         protocol = load_template("effect-protocol")
         protocol["target"].update(
@@ -84,6 +93,12 @@ def load_template(name: str = "spectrum") -> dict:
         "effect-protocol": "effect_protocol.json",
         "spectrum": "spectrum.json",
         "counts": "projection_counts.json",
+        "task-counts": "task_counts.json",
+        "task-reset": "task_counts.json",
+        **{
+            key: key + ".json"
+            for key in ("paired", "stratified", "calibrated", "plan-tasks")
+        },
         "protocol": "protocol_spec.json",
     }
     if name not in names:
@@ -111,16 +126,23 @@ def _invalid_constant(value):
 def run(arguments) -> int:
     saved = []
     delivery_errors = []
+    request = None
     try:
         from ..workflows.cli import validate_output_paths, write_atomic
 
         destinations = [
             path
-            for key in ("output", "bundle", "counts_request")
+            for key in ("output", "bundle", "counts_request", "plot")
             if (path := getattr(arguments, key, None)) is not None
         ]
+        plot = getattr(arguments, "plot", None)
+        if plot is not None and plot.suffix.lower() != ".svg":
+            raise InputError("--plot requires an .svg destination for task counts")
         source = getattr(arguments, "input", None)
-        validate_output_paths([source] if source is not None else [], destinations)
+        csv_path = getattr(arguments, "counts_csv", None)
+        validate_output_paths(
+            [p for p in (source, csv_path) if p is not None], destinations
+        )
         for path in destinations:
             if path.exists() and not arguments.overwrite:
                 raise FileExistsError(
@@ -130,17 +152,78 @@ def run(arguments) -> int:
             result = load_template(arguments.name)
         else:
             # Bound the bytes actually read, including files that grow or lack a size.
+            from ..workflows.core import TASK_REQUEST_BYTES, check_task_json
+            from .task_observations import REQUEST as TASK_REQUEST
+
+            limit = (
+                TASK_REQUEST_BYTES if arguments.bound_command == "counts" else 2_000_000
+            )
             with arguments.input.open("rb") as stream:
-                raw = stream.read(2_000_001)
-            if len(raw) > 2_000_000:
-                raise BudgetError("input exceeds the 2 MB calculation budget")
+                raw = stream.read(limit + 1)
+            if len(raw) > limit:
+                raise BudgetError(f"input exceeds the {limit}-byte calculation budget")
             request = json.loads(
                 raw.decode("utf-8"),
                 parse_float=Decimal,
                 parse_constant=_invalid_constant,
                 object_pairs_hook=_unique_object,
             )
-            if arguments.bound_command == "plan":
+            if len(raw) > 2_000_000:
+                if (
+                    not isinstance(request, dict)
+                    or request.get("schema") != TASK_REQUEST
+                ):
+                    raise BudgetError(
+                        "input exceeds the 2 MB calculation budget for scalar requests"
+                    )
+                check_task_json(request)
+            del raw
+            if arguments.bound_command == "counts":
+                from ..workflows.task_definitions import prepare_task_request
+
+                defs_dir = getattr(arguments, "defs_dir", None)
+                if isinstance(request, dict) and request.get("schema") == TASK_REQUEST:
+                    source_paths = []
+                    request = prepare_task_request(
+                        request,
+                        defs_dir=defs_dir,
+                        base_dir=arguments.input.parent,
+                        _sources=source_paths,
+                    )
+                    validate_output_paths(source_paths, destinations)
+                elif defs_dir is not None:
+                    raise InputError("--defs-dir requires a task-observation request")
+            if csv_path is not None:
+                from ..workflows.task_counts import read_task_counts_csv
+                from .task_observations import REQUEST as TASK_REQUEST
+
+                if (
+                    not isinstance(request, dict)
+                    or request.get("schema") != TASK_REQUEST
+                ):
+                    raise InputError("--counts-csv requires a task-observation request")
+                obs = keys(
+                    request.get("observations"),
+                    {"bit_mapping", "event"},
+                    "observations",
+                    {"tasks"},
+                )
+                if obs.get("tasks", []) != []:
+                    raise InputError(
+                        "--counts-csv needs an empty task list (observations.tasks). "
+                        "Use the event and bit mapping for this CSV."
+                    )
+                request["observations"] = read_task_counts_csv(
+                    csv_path,
+                    bit_mapping=obs["bit_mapping"],
+                    event=obs["event"],
+                    allow_missing_arm=request.get("schema_version") in (2, 3, 4),
+                )
+            if arguments.bound_command == "plan-tasks":
+                from .task_planning import plan_task_counts
+
+                result = plan_task_counts(request)
+            elif arguments.bound_command == "plan":
                 from .planning import plan_counts
 
                 result = plan_counts(request)
@@ -177,27 +260,49 @@ def run(arguments) -> int:
                     else bound_from_counts
                 )
                 result = compute(request)
+                if getattr(arguments, "plot", None) is not None:
+                    from .task_plots import export_task_plot
+
+                    try:
+                        export_task_plot(
+                            result,
+                            arguments.plot,
+                            request=request,
+                            overwrite=arguments.overwrite,
+                        )
+                    except (OSError, ValueError) as exc:
+                        delivery_errors.append(f"Could not save task figure: {exc}")
+                    else:
+                        saved.append(f"Figure saved to {arguments.plot}.")
                 if getattr(arguments, "bundle", None) is not None:
                     from ..workflows.bundles import save_effect_bundle
+                    from .task_observations import REQUEST as TASK_REQUEST
 
-                    if request.get("schema") != REQUEST:
+                    saver = save_effect_bundle
+                    if request.get("schema") == TASK_REQUEST:
+                        from ..workflows.research_bundles import save_research_bundle
+
+                        saver = save_research_bundle
+                    elif request.get("schema") != REQUEST:
                         raise InputError(
-                            "--bundle supports fixed-effect counts. Use an effect-counts request."
+                            "Save this projector-count result with --format json --output PATH "
+                            "and check it with 'bound replay PATH'. For --bundle, use a "
+                            "fixed-effect or task-count request."
                         )
                     try:
-                        save_effect_bundle(
+                        saver(
                             arguments.bundle,
                             request,
                             result,
                             overwrite=arguments.overwrite,
                         )
-                    except OSError as exc:
+                    except (OSError, ValueError) as exc:
                         delivery_errors.append(
                             f"Could not save the evidence bundle to {arguments.bundle}: {exc}"
                         )
                     else:
                         saved.append(f"Evidence bundle saved to {arguments.bundle}.")
-        rendered = _render_result(arguments, result)
+        rendered = _render_result(arguments, result, request)
         if arguments.output is None:
             print(rendered, end="")
         else:
@@ -245,19 +350,39 @@ def run(arguments) -> int:
             if arguments.output_format == "json"
             else f"{state}: {exc}"
         )
+        if (
+            isinstance(request, dict)
+            and request.get("schema")
+            in ("rcc-refcert.task-observation-request", "rcc-refcert.task-count-plan")
+            and isinstance(exc, (BudgetError, OSError, RecursionError))
+        ):
+            return 1
         return 2
+    if (
+        result.get("schema") == "rcc-refcert.task-observation-result"
+        and result.get("analysis_state") == "partial"
+    ):
+        return 0
     return 0 if result.get("analysis_state", "complete") == "complete" else 2
 
 
-def _render_result(arguments, result):
+def _render_result(arguments, result, request):
     if arguments.output_format == "json" or arguments.bound_command in {
         "template",
         "prepare-protocol",
         "replay",
     }:
         return json.dumps(result, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+    if arguments.bound_command == "plan-tasks":
+        from .task_planning import render_task_plan
+
+        return render_task_plan(result)
     if arguments.bound_command != "plan":
-        return render_record(result, details=arguments.details)
+        return render_record(
+            result,
+            details=arguments.details,
+            request=request,
+        )
     return _render_plan(result)
 
 

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:rcc-refcert:analysis-bundle:1",
   "title": "RCC analysis-bundle v1 manifest",
-  "description": "Data-only model/proof container. Runtime checks additionally enforce object fields, bounded ZIP members, matrix byte counts, hashes, finite entries and the shared certificate resource budget. Scientific validation is a separate step.",
+  "description": "Manifest for an archived model and certificate. The reader checks the required fields, ZIP member limits, matrix sizes, checksums, finite entries and certificate resource limits. For a complete numerical analysis, run rcc-refcert bundle verify to check the certificate and recompute the bounds.",
   "type": "object",
   "properties": {
     "format": {
@@ -112,7 +112,7 @@
     },
     "analysis": {
       "type": "object",
-      "description": "Generic storage metadata. Complete numerical analyses additionally conform to the adjacent analysis.schema.json and are checked by the high-level runtime."
+      "description": "Metadata for the saved model and certificate. For a complete numerical analysis, validate this object with analysis.schema.json."
     },
     "component_hashes": {
       "type": "object",

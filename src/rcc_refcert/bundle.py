@@ -276,7 +276,7 @@ def save_analysis_bundle(
     source: str = "finite-model analysis",
     overwrite: bool = False,
 ) -> Path:
-    """Verify and save complete inputs, original requests, and fresh history.
+    """Check the certificate and save the model, requests and verification results.
 
     Requests contain ``kind`` (spectrum/counts) and an already bound ``request``.
     Counts must use the original protocol frozen after certificate binding.
@@ -468,7 +468,10 @@ def _derived_bound(original: dict, fresh_task: dict) -> dict:
 
 
 def inspect_analysis_bundle(path: str | Path, *, limits=DEFAULT_LIMITS) -> dict:
-    """Check stored identity/relationships without running matrix verification."""
+    """Check the archive's contents and the recorded links between inputs and results.
+
+    Use verify_analysis_bundle to repeat the calculation.
+    """
     from .workflows.bundles import (
         inspect_effect_bundle,
         inspect_workflow_bundle,
@@ -476,6 +479,10 @@ def inspect_analysis_bundle(path: str | Path, *, limits=DEFAULT_LIMITS) -> dict:
     )
 
     version = workflow_bundle_version(path)
+    if version == 6:
+        from .workflows.research_bundles import inspect_research_bundle
+
+        return inspect_research_bundle(path)
     if version in (4, 5):
         from .workflows.bundles import inspect_measurement_bundle
 
@@ -506,10 +513,9 @@ def verify_analysis_bundle(
     tol: float | None = None,
     limits: ComputationLimits = DEFAULT_LIMITS,
 ) -> dict:
-    """Revalidate original inputs and report fresh evidence beside history.
+    """Recompute the saved analysis and compare it with the archived result.
 
-    The caller's resource limits remain authoritative. Stored limits describe
-    history; they cannot enlarge the receiving environment's budget.
+    The caller's resource limits cap the work even if the archive records a larger budget.
     In the returned report, limits above 256 bits use bounded diagnostic strings.
     """
     from .workflows.bundles import (
@@ -519,6 +525,10 @@ def verify_analysis_bundle(
     )
 
     version = workflow_bundle_version(path)
+    if version == 6:
+        from .workflows.research_bundles import verify_research_bundle
+
+        return verify_research_bundle(path, limits=limits, tol=tol)
     if version in (4, 5):
         from .workflows.bundles import verify_measurement_bundle
 

@@ -1,10 +1,10 @@
 # RCC RefCert reference report
 
-This report presents executable evidence for RCC's finite-control model-qualification layer. It records declared processes, terminating program semidensities, and supplied proof objects, including diagnostics for whether action code lengths account for their reference gain. Paper references use RCC manuscript version 4.
+For each finite-control model, the calculations compare the program semidensity with its reference and test whether the action code lengths cover their reference gains. Equation numbers refer to RCC manuscript version 4.
 
 ## Run summary
 
-Package: `rcc-refcert 0.4.0`\
+Package: `rcc-refcert 0.5.0rc12`\
 Action depth: `1–8`  
 Maximum transient continuations: `16`  
 Numerical tolerance: `1.0e-10`
@@ -18,15 +18,7 @@ Residual diagnostics with absolute value at or below the numerical tolerance are
 | `dark-nonhalting` | Confirms that a valid nonhalting process keeps its least fixed-point meaning even when the linear inverse is unavailable. | expected boundary |
 | Appendix F witnesses | Rank encoding, reference balance, nontrivial generation, and global reset | pass |
 
-The summary reports agreement with the declared reference cases.
-
-## Reading the outcomes
-
-- `pass` means that a stated finite numerical condition holds at the displayed tolerance.
-- `fail (expected)` marks an intentional failure of the local gain–cost sufficient condition.
-- `inconclusive (expected)` marks a quantity left open by the current numerical route.
-- `not applicable (expected)` marks a mathematical boundary where that calculation is unavailable.
-- Matrix and certificate outcomes use floating-point numerical evidence at the displayed tolerance.
+The expected outcomes appear beside the computed results for each model. A failed sufficient condition applies to that construction. Other certificates for the same model have their own checks.
 
 ## Dephase or halt
 
@@ -62,6 +54,8 @@ Each sum weights the local reference gains by the codeword probabilities. The su
 |---|---:|---|---:|---|
 | `s` | 1 | passes | 1 | `dephase-and-continue=0`, `halt=1` |
 
+Interpretation: The H.3 certificate check passes. The H.4 certificate check passes. For the original codewords, the local gain–cost sufficient condition in Eq. (H.70) passes.
+
 ## Multiblock rectangular process
 
 Exercises direct-sum ordering, unequal block dimensions, rectangular Kraus maps, reference certificates and local gain–cost tests.
@@ -96,7 +90,7 @@ Each sum weights the local reference gains by the codeword probabilities. The su
 | `s0` | 2 | fails | 1 | `compress-and-continue=00`, `halt-from-s0=01` |
 | `s1` | 1.5 | fails | 1 | `expand-and-continue=00`, `halt-from-s1=01` |
 
-Interpretation: The original codewords fail the local gain–cost sufficient condition in Eq. (H.70), while the supplied reference certificates pass. The proposed prefix code (H.76) meets the local criterion for a separately re-encoded model.
+Interpretation: The H.3 certificate check passes. The H.4 certificate check passes. For the original codewords, the local gain–cost sufficient condition in Eq. (H.70) fails. The proposed prefix code (H.76) meets the local criterion for a separately re-encoded model.
 
 ## Dark nonhalting loop
 
@@ -125,7 +119,7 @@ Interpretation: The transient spectral radius is one. The partial sum records th
 - Word-average errors for lengths 1–5: `0, 0, 0, 0, 0`.
 - Partial program Kraft mass over lengths 0–5: `0.749214172363`.
 - F.5 two-qubit witness: reset-pair balance error `0`, Bell-state generation error `0`, and purity `0.25 → 1.00`.
-- Natural fixed-model `C>1`: `1.398804068566732894`, inside a decimal interval of width `3.944E-31`.
+- Natural fixed-model `C>1`: approximately `1.398804068566732894`. The decimal enclosure has width `3.944E-31`.
 - Global-reset fixed-size constants: n=1: 2, n=2: 4, n=3: 8, n=4: 16, n=5: 32, n=6: 64, n=7: 128, n=8: 256.
 
 ### Global-reset gain–cost diagnostic (H.6)
@@ -139,4 +133,4 @@ Interpretation: The transient spectral radius is one. The partial sum records th
 
 ## Scientific scope
 
-The calculations above establish finite-input and fixed-model numerical statements for the declared processes and supplied proof objects. They make the Appendix F/H constructions inspectable. The RCC paper supplies the physical reference-consistency, faithful-transcription (`TC`), and uniform model-family arguments used by the lower bound. H.70 tests the supplied codewords. H.3 and H.4 report their own certificate checks.
+Each domination constant belongs to the model in its table. Applying the circuit-cost lower bound also requires reference consistency and faithful transcription (`TC`). A bound for a family of models requires a uniform constant across that family.

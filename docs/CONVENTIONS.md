@@ -1,11 +1,11 @@
 # Mathematical and tensor conventions
 
-These conventions determine every numerical result. A change here requires the
-convention tests, the multiblock regression, the negative certificate tests, and
-the frozen report to be rerun. These sections describe the finite-control
-matrix and certificate kernel. Exact cost recipes use unweighted physical
-channels; their target basis, tensor order, slot costs and window conventions
-are described in [preparation costs and complexity profiles](COST_AND_WINDOWS.md).
+These conventions specify how the finite-control solver encodes physical channels,
+weights terminating programs and checks reference domination. A path has a
+physical probability from its quantum operations and a code weight from its
+description length. The two enter different calculations. Exact cost recipes
+use the physical channels without the code weight. For their target basis,
+tensor order, slot costs and window conventions, see [preparation costs and complexity profiles](COST_AND_WINDOWS.md).
 
 ## Spaces, support, and block order
 
@@ -16,7 +16,7 @@ control labels. Declaration or dictionary insertion order has no mathematical
 effect.
 
 The output space is the declared support of the reference. `FiniteControlModel`
-requires `sigma_R` to be numerically certifiable as full rank on that space. A
+requires `reference_state` ($\sigma_R$) to be numerically certifiable as full rank on that space. A
 rank-deficient reference in a larger ambient space must be reduced to its
 support before model construction. The lower-level
 `minimum_domination_constant` function also exposes explicit
@@ -39,9 +39,9 @@ Every accepted program has a normalized unconditional output $\rho_p$.
 Their code-weighted sum $M=\sum_p2^{-|p|}\rho_p$ is a positive semidefinite
 semidensity with $\mathrm{Tr}M=\sum_p2^{-|p|}\le1$.
 The missing weight includes infinite code-reading paths and unused branches of
-incomplete prefix codes. For example, one terminal identity action encoded
-as `00` gives $M=\sigma_R/4$ and a deficit of $3/4$, although every accepted
-program terminates. A finite truncation additionally omits later halting
+incomplete prefix codes. For example, start in $\sigma_R$ and encode the sole
+action, a terminal identity channel, as `00`. Then $M=\sigma_R/4$ and the
+missing weight is $3/4$. A finite truncation additionally omits later halting
 programs.
 
 Keep this semidensity unnormalized: dividing by its trace changes the program
@@ -103,10 +103,10 @@ matrix.
 The linear audit also tracks assembly and solve roundoff. Kraus contributions
 are bounded before cancellation by their weighted squared Frobenius norms,
 using the same working-precision allowance as the certificate verifiers.
-The subtraction in `I-T` contributes a separate absolute error estimate.
+The subtraction in $I-\mathbb T$ contributes a separate absolute error estimate.
 A computed inverse is checked by its residual before its absolute norm is
 used to propagate these errors. The resulting state error includes
-`(I-T)^{-1}` amplification, the solve residual, and the formation of the
+$(I-\mathbb T)^{-1}$ amplification, the solve residual, and the formation of the
 halting output. H.2 requires the output-error estimate to be at most `tol`.
 
 For H.34, reference whitening adds its own metric residual and matrix/spectral
@@ -177,3 +177,6 @@ error exceeds the selected tolerance, the verifier reports `inconclusive`.
 ## Exact scalar bound calculations
 
 The spectrum workflow takes an exact declared spectrum and uses normalized trace distance on a uniform ideal reference support. The fixed-effect workflow takes observed counts and one-sided confidence bounds on the response. Decimal logarithm enclosures and rational endpoints preserve the bound direction; they do not certify NumPy eigenvalues or matrix-input uncertainty. The H.3/H.4 adapter preserves the exact binary value of the propagated numerical upper constant, without replacing it by a shortened decimal. Integer-slot rounding applies only to a declared integer cost domain. Details and budgets are in [Terminal-state bounds](TERMINAL_BOUNDS.md).
+
+When changing a convention, rerun the convention, multiblock and
+negative-certificate tests and the frozen reference report.

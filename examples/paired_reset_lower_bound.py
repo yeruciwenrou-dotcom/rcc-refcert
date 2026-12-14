@@ -1,4 +1,4 @@
-"""Run the fixed paired-reset RCC lower-bound example."""
+"""Certify a one-slot lower bound for paired reset and exhibit a matching circuit."""
 
 from __future__ import annotations
 
@@ -16,8 +16,8 @@ from rcc_refcert.paired_reset_example import (
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
-            "Run the fixed Appendix-F paired-reset example from model "
-            "qualification to a one-shot RCC lower bound."
+            "Compare the final-state lower bound with the cost of a "
+            "paired-reset circuit (Appendix F)."
         )
     )
     parser.add_argument(

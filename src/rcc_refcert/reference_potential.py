@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 import numpy as np
 
 from .certificate_error import (
-    accepted_constant,
+    certificate_scalar,
+    checked_constant,
     final_constant_check,
+    kraus_scale,
     psd_deficit,
     reference_floor,
     residual_correction,
@@ -48,7 +51,7 @@ def _local_transient_image(
     model: FiniteControlModel,
     source_key: BlockKey,
     operator: Array,
-) -> dict[BlockKey, Array]:
+) -> tuple[dict[BlockKey, Array], dict[BlockKey, float]]:
     syntax_state, source_control = source_key
     output = {
         key: np.zeros(
@@ -56,6 +59,8 @@ def _local_transient_image(
         )
         for key in model.transient_keys()
     }
+    scales = dict.fromkeys(output, 0.0)
+    norm = float(np.linalg.norm(operator, ord=2))
     for action in model.actions_by_syntax[syntax_state]:
         if action.is_halt:
             continue
@@ -63,25 +68,29 @@ def _local_transient_image(
         weight = code_weight(action.code_length)
         for (q, target), kraus in action.continue_kraus.items():
             if q == source_control:
+                scales[(action.successor, target)] += weight * norm * kraus_scale(kraus)
                 output[(action.successor, target)] += weighted_operator(
                     weight, apply_kraus(kraus, operator)
                 )
-    return output
+    return output, scales
 
 
 def _local_halt_image(
     model: FiniteControlModel, source_key: BlockKey, operator: Array
-) -> Array:
+) -> tuple[Array, float]:
+    scale = 0.0
+    norm = float(np.linalg.norm(operator, ord=2))
     syntax_state, source_control = source_key
     output = np.zeros((model.output_dim, model.output_dim), dtype=complex)
     for action in model.actions_by_syntax[syntax_state]:
         if not action.is_halt:
             continue
         weight = code_weight(action.code_length)
+        scale += weight * norm * kraus_scale(action.halt_kraus[source_control])
         output += weighted_operator(
             weight, apply_kraus(action.halt_kraus[source_control], operator)
         )
-    return output
+    return output, scale
 
 
 def verify_reference_potential(
@@ -150,13 +159,9 @@ def verify_reference_potential(
     ):
         normalized: dict[object, float] = {}
         for key, value in mapping.items():
-            try:
-                scalar = float(value)
-            except (TypeError, ValueError, OverflowError):
-                invalid_scalars.append(f"{label}[{key}]={value!r}")
-                continue
-            if not np.isfinite(scalar) or scalar < 0:
-                invalid_scalars.append(f"{label}[{key}]={value!r}")
+            scalar = certificate_scalar(value)
+            if scalar is None:
+                invalid_scalars.append(f"{label}[{key}]")
                 continue
             normalized[key] = scalar
         normalized_scalars[label] = normalized
@@ -264,7 +269,7 @@ def verify_reference_potential(
         scale = float(np.linalg.norm(a * theta_matrices[key], ord=2)) + float(
             np.linalg.norm(initial[key], ord=2)
         )
-        upper_a[index] += psd_deficit(residual, scale) / floors[key]
+        upper_a[index] = a + psd_deficit(residual, scale) / floors[key]
         status = CheckOutcome.PASS if minimum >= -tol else CheckOutcome.FAIL
         rejected |= status is CheckOutcome.FAIL
         checks.append(
@@ -279,7 +284,9 @@ def verify_reference_potential(
         )
 
     for source_index, source in enumerate(keys):
-        local = _local_transient_image(model, source, theta_matrices[source])
+        local, local_scales = _local_transient_image(
+            model, source, theta_matrices[source]
+        )
         operations = (
             sum(
                 len(kraus)
@@ -307,9 +314,10 @@ def verify_reference_potential(
                 )
                 continue
             minimum = min_hermitian_eigenvalue(residual)
-            scale = float(
-                np.linalg.norm(coefficient * theta_matrices[target], ord=2)
-            ) + float(np.linalg.norm(local[target], ord=2))
+            scale = (
+                float(np.linalg.norm(coefficient * theta_matrices[target], ord=2))
+                + local_scales[target]
+            )
             upper_transition[source_index, target_index] = (
                 coefficient + psd_deficit(residual, scale, operations) / floors[target]
             )
@@ -326,7 +334,9 @@ def verify_reference_potential(
                 )
             )
 
-        halt_image = _local_halt_image(model, source, theta_matrices[source])
+        halt_image, halt_scale = _local_halt_image(
+            model, source, theta_matrices[source]
+        )
         coefficient = b_values[source]
         with np.errstate(over="ignore", invalid="ignore"):
             residual = coefficient * model.reference_state - halt_image
@@ -341,9 +351,10 @@ def verify_reference_potential(
             )
         else:
             minimum = min_hermitian_eigenvalue(residual)
-            scale = float(
-                np.linalg.norm(coefficient * model.reference_state, ord=2)
-            ) + float(np.linalg.norm(halt_image, ord=2))
+            scale = (
+                float(np.linalg.norm(coefficient * model.reference_state, ord=2))
+                + halt_scale
+            )
             upper_b[source_index] += (
                 psd_deficit(residual, scale, operations) / sigma_floor
             )
@@ -413,24 +424,29 @@ def verify_reference_potential(
             candidate_constant=constant,
         )
     values = np.array([v_values[key] for key in keys])
-    rhs = upper_b + upper_transition @ values
-    allowance = np.array(
-        [roundoff_allowance(float(scale), len(keys)) for scale in rhs + values]
-    )
-    deficit = np.maximum(0.0, rhs - values + allowance)
-    propagated = residual_correction(upper_transition, deficit)
+    propagated = None
+    with np.errstate(over="ignore", invalid="ignore"):
+        rhs = upper_b + upper_transition @ values
+        scales = rhs + values
+    if np.all(np.isfinite(scales)):
+        allowance = np.array(
+            [roundoff_allowance(float(scale), len(keys)) for scale in scales]
+        )
+        deficit = np.maximum(0.0, rhs - values + allowance)
+        propagated = residual_correction(upper_transition, deficit)
     correction = None
-    if propagated is not None:
-        upper = float(upper_a @ (values + propagated))
+    # An unbounded coefficient on a zero-potential block can give inf * 0.
+    # Never turn an unresolved upper bound into a zero correction.
+    if propagated is not None and np.all(np.isfinite(upper_a)):
+        with np.errstate(over="ignore", invalid="ignore"):
+            upper = float(upper_a @ (values + propagated))
         upper += roundoff_allowance(upper, len(keys))
         if upper > 0:
-            upper = float(np.nextafter(upper, np.inf))
-        correction = max(0.0, upper - constant)
-    check = final_constant_check(constant, correction, tol)
+            upper = math.nextafter(upper, math.inf)
+        if math.isfinite(upper):
+            correction = max(0.0, upper - constant)
+    check, upper, bound = checked_constant(constant, correction, tol)
     checks.append(check)
-    upper, bound = (None, correction)
-    if check.outcome is CheckOutcome.PASS:
-        upper, bound = accepted_constant(constant, correction, tol)
     return CertificateReport(
         certificate.name,
         check.outcome,

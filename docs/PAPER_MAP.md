@@ -1,12 +1,12 @@
 # RCC paper-to-code map
 
-This map locates the repository inside the argument of
-[the RCC paper](https://arxiv.org/abs/2509.18205) and connects the implemented
-mathematical objects to executable checks. The argument starts from structural
-fairness and reference-dependent physical modeling, constructs admissible
-models with universal state-generation capabilities, and proves a rigorous
-lower bound on universal optimal quantum circuit complexity. The optimum is
-taken over all admissible successful preparation histories in a chosen model.
+The [RCC paper](https://arxiv.org/abs/2509.18205) proves a rigorous lower
+bound on optimal quantum circuit complexity over all admissible histories
+that prepare a target within tolerance. The proof starts with structural
+fairness and a physical reference. The software lets you check a model,
+evaluate the bound from final-state evidence and compare it with the cost
+of a feasible circuit. The [one-qubit calculation](END_TO_END_EXAMPLE.md)
+follows those steps from the resource assumptions to a proven optimum.
 
 > **Manuscript alignment.** This source tree is aligned with version 4 of the
 > [RCC manuscript](https://arxiv.org/abs/2509.18205)
@@ -23,10 +23,6 @@ taken over all admissible successful preparation histories in a chosen model.
 | Section III and Appendix A | derive the RCC lower bound from the complete model hypotheses | evaluates uniform-reference exact-spectrum smoothing and canonical cost inversion under declared model inputs; the paired-reset example also verifies a matching one-slot preparation |
 | Section IV and Appendices B–D | convert terminal-state evidence, support treatment, calibration, and multiple audit paths into one-sided RCC lower-bound certificates | uses fixed-size counts, Hoeffding and Clopper–Pearson endpoints, fixed effects on the target and reference, known binary readout, and complete projective histograms. Compatible witnesses share a joint coverage ledger. A projected branch can carry a retention-weighted state reading |
 | Section II.D, Section V and Appendix E | define the state-side RCC value and reference-compatible observation windows | evaluates state-side RCC complexity in explicit subsystems using a uniform product reference and declared control bandwidth, including local/correlation contributions and candidate trajectories |
-
-The code therefore provides executable evidence for a qualified finite model.
-The RCC theorem additionally depends on the physical and analytic premises
-established in the RCC paper.
 
 ## Implemented objects
 
@@ -130,9 +126,10 @@ The broader results have distinct roles:
 | Appendix A.10 | cross-model cost comparisons requiring reference domination and resource compilation |
 | Section VII.C | exact finite-dimensional structural allocation identities, followed by Conjecture 7.1 on a broader physically calibrated reference covariance |
 
-The covariance conjecture retains its open status. The implemented calculations
-provide concrete uses of the framework; its general reference, dynamical and
-cross-model statements retain the hypotheses given in the paper.
+For a worked change of reference, the [state-series guide](REPLAY_RESEARCH_INPUTS.md#compare-a-state-series-with-a-physical-reference)
+calculates the background charge and target-dependent correction in bits,
+globally and for reduced states. The broader physical covariance proposed in
+Conjecture 7.1 remains open.
 
 ## Terminal-state calculation interfaces
 
@@ -146,12 +143,17 @@ cross-model statements retain the hypotheses given in the paper.
 | Appendix D.1, Eq. (D.5) | one-sided Hoeffding endpoint for a predeclared projector and fixed-N iid sampling | `bounds/contracts.py`, `bounds/information.py` |
 | Appendix D.1, finite-sample alternatives to (D.5) | Enclose one-sided Clopper–Pearson endpoints. The software also designs fixed-size acquisitions for a response or cost threshold using binomial power. | `bounds/binomial.py`, `bounds/planning.py` |
 | Appendix D.5, Eq. (D.38) | Invert a known binary readout over the observed confidence region, with explicit empty and uninformative cases. | `bounds/effects.py` |
+| Appendix D.5, Eq. (D.40) (binary calibration box) | Propagate finite-sample Clopper–Pearson probe intervals for false-positive and false-negative rates onto ideal responses under a common binary readout channel. | `bounds/finite_calibration.py` |
 | Appendix D.6, audit-record requirements (pp. 62–63) | model, path, calibration, reference, and evidence fields for the implemented scalar routes | `bounds/records.py` |
 | Appendices H.3–H.4 | verify a supplied proof object and transfer its usable upper constant into the task | `bounds/certificates.py` |
+| Software extension for independent tasks | Use one response per hardware task to [test a reset budget](REPLAY_RESEARCH_INPUTS.md#test-a-reset-budget-and-reuse-its-definitions), [plan the allocation](REPLAY_RESEARCH_INPUTS.md#plan-independent-tasks), [compare paired event rates](REPLAY_RESEARCH_INPUTS.md#compare-paired-event-rates), or [combine stratified groups](REPLAY_RESEARCH_INPUTS.md#mix-fixed-strata-and-reuse-reference-evidence). | `bounds/task_observations.py`, `bounds/task_planning.py`, `bounds/paired_observations.py`, `bounds/stratified_observations.py` |
 
 Appendix D.1 supplies the sampling guarantees. Appendix D.5 propagates them
-through a known readout channel in the fixed-effect route. Equation (D.40)
-also accounts for a calibration confidence region over channels. These process
+through a known readout channel in the fixed-effect route (`bounds/effects.py`)
+and through a finite-sample binary calibration box in the calibrated
+reset-budget route (`bounds/finite_calibration.py`); general multi-outcome and
+leakage calibration regions in Eq. (D.40) remain outside the implemented binary
+routes. These process
 calculations use the declared no-leakage support. The record schema adds exact input
 snapshots, hashes, and same-version replay to the paper's reporting fields.
 The H.3/H.4 adapter retains the matrix kernel's numerical evidence level.
@@ -165,21 +167,22 @@ with ranks $r_i$ induces weights $u_i=r_i/d$. Its classical algebra
 $\mathrm{span}\{P_i\}$ replaces each block by its maximally mixed state with
 the measured mass. Equation (V.13) gives the general lower bound. In the
 measured classical algebra, the reading equals $D(p\Vert u)/g_R$ by
-Appendix E, Section 7, Eqs. (E.32)–(E.33). The equality condition following
-(E.33) requires vanishing coherences between blocks and maximal mixing within
-each occupied block. For a containing quantum algebra, the counts give a
-one-sided lower bound by data processing. The counts workflow applies D.32 to the full
+Appendix E, Section 7, Eqs. (E.32)–(E.33). The full quantum state has
+this same reading exactly when coherences between blocks vanish and each
+occupied block is maximally mixed on the range of $P_i$. For a containing
+quantum algebra, the counts give a one-sided lower bound by data processing.
+The counts workflow applies D.32 to the full
 predeclared alphabet of size $m$. For $m>1$ it uses the upper enclosure of
 $t=\min(1,\sqrt{\ln[(2^m-2)/\delta]/(2N)})$ in total variation about the
 empirical histogram $h$. For $m=1$ the only possible distribution is known.
 
 **Lower endpoint.** If the TV ball contains $u$, its minimum KL divergence
-is zero. For $0<t<T(h,u)$, sort $h_i/u_i$. Raise ratios below a common level
+is zero. For $0 \lt t \lt T(h,u)$, sort $h_i/u_i$. Raise ratios below a common level
 $a$ and lower ratios above a common level $b$, moving mass $t$ on either
 side. The resulting $q_i=\min(\max(h_i,a u_i),b u_i)$ is normalized. To see
 optimality, the stationarity condition for normalization and the TV constraint
-requires the KL gradient $\log(q_i/u_i)+1$ to be constant on each of the sets
-$q_i>h_i$ and $q_i<h_i$. At an unchanged coordinate the TV subgradient fills
+requires the KL gradient $(\ln(q_i/u_i)+1)/\ln 2$ in bits to be constant on each of the sets
+$q_i > h_i$ and $q_i \lt h_i$. At an unchanged coordinate the TV subgradient fills
 the interval between these constants. The clipped ratios meet these conditions,
 and $a\le b$ gives a nonnegative TV multiplier. Convexity establishes the
 minimum. At $t=0$ use $h$ directly. Thresholds and masses use rational arithmetic.

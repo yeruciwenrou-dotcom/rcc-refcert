@@ -2,38 +2,28 @@ cff-version: 1.2.0
 message: "Cite the software version used and the associated RCC paper."
 title: "RCC RefCert: A Research Toolkit for Structure-Fair Quantum Circuit Complexity"
 type: software
-version: 0.4.0
+version: 0.5.0rc12
 url: "https://github.com/yeruciwenrou-dotcom/rcc-refcert"
 license: MIT
 repository-code: "https://github.com/yeruciwenrou-dotcom/rcc-refcert"
 abstract: >-
-  RCC RefCert is an open-source toolkit for studying quantum circuit
-  complexity. Given a preparation model and final-state data, it computes a
-  rigorous lower bound on optimal quantum circuit complexity. The inputs can
-  be an exact target spectrum or finite measurement data collected under a
-  prespecified protocol. The toolkit implements the Reference-Contingent
-  Complexity (RCC) framework of Liu, Tian and Wu.
-  Structural fairness takes the structure each background reliably supplies
-  as its reference zero point. Controls and costs are fixed before target
-  selection. RCC counts only the resources used to generate additional
-  structure and measures them on a common calibrated scale, making quantum
-  circuit complexity comparable across physical settings.
-  A terminal-state certificate
-  bounds the cost of every circuit that prepares the target to the stated
-  accuracy. Researchers can build finite-control quantum models, verify
-  reference certificates and compare candidate preparations. In exact
-  diagonal-preserving models, the lower bound and the cost of a successful
-  program bracket the optimum. Their difference bounds the possible saving,
-  and equality proves the program optimal. General matrix models provide
-  numerical candidate diagnostics. Window RCC resolves how
-  complexity is distributed across the subsystems of pure and mixed states
-  at a common reference and control bandwidth, including the local and
-  correlation contributions along a preparation. For a prespecified binary
-  measurement, researchers can plan a sample size for a preparation-cost
-  threshold and certify a lower bound from target and reference counts.
-  Complete outcome histograms give confidence bounds on the RCC difference
-  between two states in the same classical measurement window. A shared analysis
-  bundle carries the inputs and results for independent recomputation.
+  RCC RefCert implements the Reference-Contingent Complexity (RCC) framework of
+  Liu, Tian and Wu. It computes rigorous lower bounds on optimal quantum
+  circuit complexity from final-state evidence. A single prespecified
+  measurement can exclude every circuit within a given budget without
+  reconstructing the state or solving the global optimization problem.
+  Structural fairness fixes the reference background, allowed operations,
+  control interface and cost unit before target selection. Researchers can
+  verify a reference bound once and reuse it across targets under the same
+  assumptions. Comparing a certified lower bound for the target with the cost
+  of a feasible circuit limits the possible saving and proves optimality when
+  the bounds meet. Window RCC resolves local and correlation contributions and
+  can bound the cost of preparing a pure state from subsystem measurements.
+  RefCert supports sparse joint histograms up to 1,024 measured bits, task
+  allocation, shared readout noise without matrix inversion, and comparisons
+  with thermal and diagonal references. The offline modeling guide supports
+  researchers and AI agents. Versioned archives preserve the inputs and results
+  for independent verification.
 keywords:
   - quantum circuit complexity
   - structure-fairness
@@ -57,23 +47,26 @@ authors:
   - family-names: Wu
     given-names: Zhiyue
     orcid: "https://orcid.org/0009-0003-4765-2049"
-preferred-citation:
-  type: article
-  title: "Structure-Fair Quantum Circuit Complexity: An Auditable Information-Theoretic Lower Bound"
-  authors:
-    - family-names: Liu
-      given-names: HongZheng
-      orcid: "https://orcid.org/0009-0002-2238-9187"
-    - family-names: Tian
-      given-names: YiNuo
-      orcid: "https://orcid.org/0009-0005-8088-9894"
-    - family-names: Wu
-      given-names: Zhiyue
-      orcid: "https://orcid.org/0009-0003-4765-2049"
-  year: 2025
-  journal: "arXiv preprint arXiv:2509.18205"
-  doi: "10.48550/arXiv.2509.18205"
+  - family-names: Cheng
+    given-names: Jianqun
+    orcid: "https://orcid.org/0009-0006-9283-7140"
 references:
+  - type: article
+    title: "Structure-Fair Quantum Circuit Complexity: An Auditable Information-Theoretic Lower Bound"
+    authors:
+      - family-names: Liu
+        given-names: HongZheng
+        orcid: "https://orcid.org/0009-0002-2238-9187"
+      - family-names: Tian
+        given-names: YiNuo
+        orcid: "https://orcid.org/0009-0005-8088-9894"
+      - family-names: Wu
+        given-names: Zhiyue
+        orcid: "https://orcid.org/0009-0003-4765-2049"
+    year: 2025
+    journal: "arXiv preprint arXiv:2509.18205"
+    doi: "10.48550/arXiv.2509.18205"
+    url: "https://arxiv.org/abs/2509.18205v4"
   - type: data
     title: "Measuring the Capabilities of Quantum Computers"
     authors:
@@ -90,3 +83,56 @@ references:
     year: 2021
     doi: "10.5281/zenodo.5197499"
     license: CC-BY-4.0
+  - type: data
+    title: "Raw counts from prepare-and-measure experiments implemented on quantum processors"
+    authors:
+      - family-names: Drótos
+        given-names: Gábor
+      - family-names: Taoutioui
+        given-names: Abdelmalek
+    year: 2024
+    doi: "10.5281/zenodo.10723401"
+    license: CC-BY-4.0
+  - type: data
+    title: "Loophole-free Bell-inequality violation using electron spins separated by 1.3 kilometres"
+    authors:
+      - family-names: Hensen
+        given-names: Bas
+      - family-names: Bernien
+        given-names: H.
+      - family-names: Dréau
+        given-names: A.E.
+      - family-names: Reiserer
+        given-names: A.A.
+      - family-names: Kalb
+        given-names: N.
+      - family-names: Blok
+        given-names: M.S.
+      - family-names: Ruitenberg
+        given-names: J.
+      - family-names: Vermeulen
+        given-names: R.F.L.
+      - family-names: Schouten
+        given-names: R.N.
+      - family-names: Abellán
+        given-names: C.
+      - family-names: Amaya
+        given-names: W.
+      - family-names: Pruneri
+        given-names: V.
+      - family-names: Mitchell
+        given-names: M.W.
+      - family-names: Markham
+        given-names: M.
+      - family-names: Twitchen
+        given-names: D.J.
+      - family-names: Elkouss
+        given-names: David
+      - family-names: Wehner
+        given-names: S.
+      - family-names: Taminiau
+        given-names: T.H.
+      - family-names: Hanson
+        given-names: R.
+    year: 2015
+    doi: "10.4121/uuid:6e19e9b2-4a2d-40b5-8dd3-a660bf3c0a31"

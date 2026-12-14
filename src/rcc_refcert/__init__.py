@@ -1,4 +1,13 @@
-"""Structure-fair analysis and reference certificates for quantum processes."""
+"""Structure-fair quantum circuit complexity bounds and reference certificates.
+
+Locate the installed researcher guide and model proof worksheet with
+`from rcc_refcert.guides import guide_directory`. Open AGENT_GUIDE.md and
+MODEL_PROOF_OBLIGATION.md to work through your model, on your own or with
+an AI agent. Start with the model-proof template and its model-proof-schema
+using `rcc-refcert bound template`.
+Recompute a complete evidence bundle with `rcc-refcert bundle verify FILE`
+or verify_analysis_bundle. Recompute a saved scalar record with replay_record.
+"""
 
 from ._version import __version__
 from .audit import (
@@ -15,6 +24,7 @@ from .bounds import (
     bound_from_counts,
     bound_from_spectrum,
     plan_counts,
+    plan_task_counts,
     prepare_effect_protocol,
     prepare_protocol,
     replay_record,
@@ -89,6 +99,7 @@ __all__ = [
     "linear_value_choi_envelopes",
     "minimum_domination_constant",
     "plan_counts",
+    "plan_task_counts",
     "prepare_bellman_choi",
     "prepare_effect_protocol",
     "prepare_protocol",

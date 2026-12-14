@@ -1,0 +1,66 @@
+{
+  "schema": "rcc-refcert.reference-analysis-request",
+  "schema_version": 3,
+  "state_kind": "diagonal_weights",
+  "numeric_policy": "exact_diagonal_support_v1",
+  "basis_order": "tensor_msb_first",
+  "subsystem_dims": [
+    2,
+    2
+  ],
+  "subsystem_labels": [
+    "a",
+    "b"
+  ],
+  "objects": {
+    "cb7bafb1f60646ea252f8a7b344bd548a03f950182c17c4cfe06259d297d0ae8": {
+      "weights": [
+        4,
+        2,
+        2,
+        1
+      ]
+    },
+    "a2c269bff0c1221ca8c6793dfa47d70f6aa8c7274e7fb98769463dec1700c716": {
+      "weights": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "c8b308cff4affe4876a1f8660d9a0909fe6b4c8430e0755cbb5eed69be9dd783": {
+      "weights": [
+        0,
+        1,
+        1,
+        2
+      ]
+    }
+  },
+  "frames": [
+    {
+      "state": "a2c269bff0c1221ca8c6793dfa47d70f6aa8c7274e7fb98769463dec1700c716",
+      "coordinate": 0.0
+    },
+    {
+      "state": "c8b308cff4affe4876a1f8660d9a0909fe6b4c8430e0755cbb5eed69be9dd783",
+      "coordinate": 1.0
+    }
+  ],
+  "global_reference": "cb7bafb1f60646ea252f8a7b344bd548a03f950182c17c4cfe06259d297d0ae8",
+  "reference_source": "Specified product background, diagonal weights (4,2,2,1)",
+  "windows": [
+    {
+      "id": "left",
+      "keep": [
+        "a"
+      ]
+    }
+  ],
+  "partition": null,
+  "g_bits": 1.0,
+  "scale_source": "Uniform comparison, one bit per slot",
+  "source": "Two diagonal two-qubit model states",
+  "coordinate_name": "frame"
+}

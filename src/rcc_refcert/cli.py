@@ -8,6 +8,7 @@ from importlib import resources
 from pathlib import Path
 
 from . import __version__
+from ._build_identity import REVISION
 from .audit import audit_case, audit_reference_suite
 from .cases import CASES, case_names, get_case
 from .metadata import source_revision_from_environment
@@ -93,30 +94,54 @@ def _add_numerical_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def _add_format_argument(parser: argparse.ArgumentParser) -> None:
+def _add_format_argument(
+    parser: argparse.ArgumentParser, *, json_success=False
+) -> None:
     parser.add_argument(
         "--format",
         dest="output_format",
         choices=("text", "json"),
         default="text",
-        help="output format (default: text)",
+        help=(
+            "Successful runs write JSON. Choose the error format (default: text)."
+            if json_success
+            else "output format (default: text)"
+        ),
     )
 
 
 def build_parser() -> argparse.ArgumentParser:
+    from .guides import guide_directory
+
+    guides = guide_directory()
     parser = argparse.ArgumentParser(
         prog="rcc-refcert",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Try a lower bound from synthetic final-state counts:\n"
+            "  rcc-refcert bound template counts > counts.json\n"
+            "  rcc-refcert bound counts counts.json\n\n"
+            "The modeling guide is also designed for use with your own AI agent.\n"
+            f"Researcher guide: {guides / 'AGENT_GUIDE.md'}\n"
+            f"Model proof worksheet: {guides / 'MODEL_PROOF_OBLIGATION.md'}"
+        ),
         description=(
-            "Study structure-fair quantum circuit complexity: compute lower "
-            "bounds, check preparation costs, resolve subsystem complexity "
-            "profiles, and "
-            "verify finite-control models and reference certificates."
+            "Compute rigorous lower bounds on optimal quantum circuit complexity from "
+            "final-state data in a structure-fair preparation model. Compare preparation "
+            "costs, map complexity across subsystems, and verify reference certificates."
         ),
     )
     parser.add_argument(
-        "--version", action="version", version=f"%(prog)s {__version__}"
+        "--version",
+        action="version",
+        version=f"%(prog)s {__version__}"
+        + (f" ({REVISION})" if len(REVISION) == 40 else ""),
     )
     commands = parser.add_subparsers(dest="command", required=True)
+
+    commands.add_parser(
+        "guide", help="locate the offline guide to modeling and measurement design"
+    )
 
     examples = commands.add_parser(
         "examples", help="list the bundled reference cases and their purpose"
@@ -151,8 +176,8 @@ def build_parser() -> argparse.ArgumentParser:
         const=_BUNDLED_CHECK,
         metavar="PATH",
         help=(
-            "compare with PATH without overwriting it "
-            "(default: frozen evidence installed with the package)"
+            "compare the generated report with PATH or, when PATH is omitted, "
+            "with the bundled reference report and data"
         ),
     )
     reproduce.add_argument(
@@ -167,7 +192,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     bound_commands = bound.add_subparsers(dest="bound_command", required=True)
     template = bound_commands.add_parser(
-        "template", help="print an installed exact-input example"
+        "template",
+        help="write a JSON input for a bound, sampling plan, or measurement protocol",
     )
     template.add_argument(
         "name",
@@ -176,9 +202,17 @@ def build_parser() -> argparse.ArgumentParser:
             "counts",
             "protocol",
             "effect-counts",
+            "task-counts",
+            "task-reset",
+            "paired",
+            "stratified",
+            "calibrated",
+            "plan-tasks",
             "effect-protocol",
             "sample-plan",
             "binomial-counts",
+            "model-proof",
+            "model-proof-schema",
         ),
     )
     template.set_defaults(output_format="json", details=False)
@@ -190,11 +224,15 @@ def build_parser() -> argparse.ArgumentParser:
         ("spectrum", "compute a lower bound from a complete exact spectrum"),
         (
             "counts",
-            "compute a lower bound from projector or two-arm fixed-effect counts",
+            "analyze final-state counts for cost bounds, reset budgets, or event-rate comparisons",
         ),
         (
             "plan",
             "plan fixed-size binary measurements for a response or cost threshold",
+        ),
+        (
+            "plan-tasks",
+            "plan independent target and reference tasks for a paid reset budget",
         ),
         ("prepare-protocol", "freeze the measurement protocol before acquisition"),
         ("replay", "recompute and compare a saved scalar bound record"),
@@ -203,13 +241,21 @@ def build_parser() -> argparse.ArgumentParser:
         input_help = {
             "spectrum": "JSON request with the target spectrum and preparation model",
             "counts": "JSON request with the measurement protocol and observed counts",
+            "plan-tasks": "JSON task plan with risks, tolerance, reset budget and optional response scenario",
             "plan": "JSON design request with the measurement protocol, threshold and target power",
             "prepare-protocol": "JSON measurement protocol or projector protocol request",
             "replay": "saved JSON bound record to recompute",
         }
         command.add_argument("input", type=Path, help=input_help[name])
+        json_success = name in {"prepare-protocol", "replay"}
         command.add_argument(
-            "--details", action="store_true", help="include calculation diagnostics"
+            "--details",
+            action="store_true",
+            help=(
+                "accepted for compatibility, leaves the report unchanged"
+                if json_success or name in {"plan", "plan-tasks"}
+                else "include calculation diagnostics"
+            ),
         )
         command.add_argument(
             "--output", type=Path, help="save the report instead of printing it"
@@ -226,19 +272,41 @@ def build_parser() -> argparse.ArgumentParser:
                 help="write a fillable request with the frozen plan and any prior reference observations",
             )
         if name == "counts":
+            command.add_argument(
+                "--plot",
+                type=Path,
+                help="export task responses or design contrasts to SVG",
+            )
+            command.add_argument(
+                "--counts-csv",
+                type=Path,
+                help="read task_id, arm, bitstring, and count from CSV using the event and bit mapping in the request",
+            )
+            command.add_argument(
+                "--defs-dir",
+                type=Path,
+                help="read local JSON definitions from this directory (builtin: selects a bundled definition)",
+            )
+            command.formatter_class = argparse.RawDescriptionHelpFormatter
             command.epilog = (
-                "Try: rcc-refcert bound template effect-counts > effect.json; "
-                "rcc-refcert bound counts effect.json --bundle effect.rccbundle; "
-                "rcc-refcert bundle verify effect.rccbundle"
+                "Integer lower bound from synthetic counts (one atomic slot):\n"
+                "  rcc-refcert bound template counts > counts.json\n"
+                "  rcc-refcert bound counts counts.json\n\n"
+                "Task-level example with too little evidence to exclude the budget:\n"
+                "  rcc-refcert bound template task-counts > batch.json\n"
+                "  rcc-refcert bound counts batch.json --bundle batch.rccbundle\n"
+                "  rcc-refcert bundle verify batch.rccbundle\n\n"
+                "Exit 0 can include partial task results. Check analysis_state and\n"
+                "evidence_layer in the task JSON before using a margin."
             )
             command.add_argument(
                 "--bundle",
                 type=Path,
-                help="save evidence for fixed-effect counts only (target and reference protocol)",
+                help="save the fixed-effect or task-observation evidence and inputs",
             )
-        _add_format_argument(command)
+        _add_format_argument(command, json_success=json_success)
     bundle = commands.add_parser(
-        "bundle", help="inspect or independently reverify a saved analysis"
+        "bundle", help="inspect or verify a saved analysis, or scaffold the next batch"
     )
     bundle_commands = bundle.add_subparsers(dest="bundle_command", required=True)
     for name, help_text in (
@@ -254,7 +322,7 @@ def build_parser() -> argparse.ArgumentParser:
             "--max-matrix-elements",
             type=_positive_int,
             default=1_048_576,
-            help="local resource preflight budget",
+            help="maximum estimated matrix elements for model and certificate checks (default: 1048576)",
         )
         if name == "verify":
             command.add_argument(
@@ -264,6 +332,19 @@ def build_parser() -> argparse.ArgumentParser:
                 help="override the stored error budget for a schema-1 certificate bundle",
             )
         _add_format_argument(command)
+    scaffold = bundle_commands.add_parser(
+        "scaffold-next", help="start a fresh batch from verified definitions"
+    )
+    scaffold.add_argument(
+        "input", type=Path, help="a schema-6 task-count bundle to verify and reuse"
+    )
+    scaffold.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="new batch directory (must not already exist)",
+    )
+    _add_format_argument(scaffold)
     from .workflows.cli import add_commands
 
     add_commands(commands)
@@ -369,6 +450,11 @@ def _run_reproduce(
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     arguments = parser.parse_args(argv)
+    if arguments.command == "guide":
+        from .guides import guide_directory
+
+        print(guide_directory() / "AGENT_GUIDE.md")
+        return 0
     if arguments.command in {"cost", "window", "probe", "study"}:
         from .workflows.cli import run
 

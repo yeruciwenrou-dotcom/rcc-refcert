@@ -11,6 +11,7 @@ import pytest
 
 import quickstart
 import rcc_refcert
+from tools.render_pypi import render
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -22,7 +23,7 @@ def _python_blocks(path: Path) -> str:
     return "\n\n".join(blocks)
 
 
-def test_reader_facing_python_examples_execute() -> None:
+def test_reader_facing_python_examples_execute(tmp_path: Path) -> None:
     environment = dict(os.environ)
     environment["PYTHONPATH"] = str(ROOT / "src")
     for relative in (
@@ -33,7 +34,7 @@ def test_reader_facing_python_examples_execute() -> None:
         path = ROOT / relative
         completed = subprocess.run(
             [sys.executable, "-c", _python_blocks(path)],
-            cwd=ROOT,
+            cwd=tmp_path,
             env=environment,
             check=False,
             capture_output=True,
@@ -283,13 +284,116 @@ def test_local_document_links_resolve() -> None:
                 )
                 assert unquote(url.fragment) in _anchors(document), (path, target)
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    pin = "v" + rcc_refcert.__version__
-    assert f"git switch --detach {pin}\n" in readme
+    # Candidate instructions use the current wheel; historical evidence keeps its release links.
+    pin = "v0.4.0" if "rc" in rcc_refcert.__version__ else "v" + rcc_refcert.__version__
+    if "rc" in rcc_refcert.__version__:
+        assert (
+            f"rcc_refcert-{rcc_refcert.__version__}-py3-none-any.whl[plots]" in readme
+        )
     assert f"/archive/refs/tags/{pin}.zip" in readme
     assert f"/releases/tag/{pin}" in readme
     assert 'id="040"' in (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     if _git_document(pin, "examples/half_erasure.json") is None:
         assert (ROOT / "examples/half_erasure.json").is_file()
+
+
+def test_release_metadata_and_install_examples_match_the_package():
+    version = rcc_refcert.__version__
+    zenodo = json.loads((ROOT / ".zenodo.json").read_text(encoding="utf-8"))
+    assert zenodo["version"] == version
+    assert (
+        f"version: {version}"
+        in (ROOT / "CITATION.cff").read_text(encoding="utf-8").splitlines()
+    )
+    pages = [ROOT / "README.md", *ROOT.glob("*.ipynb"), *ROOT.glob("docs/*.md")]
+    for path in pages:
+        text = path.read_text(encoding="utf-8")
+        for line in text.splitlines():
+            if "pip install" in line:
+                for pin in re.findall(
+                    r"rcc[-_]refcert(?:\[[a-z,]+\])?(?:==|-)(\d+\.\d+\.\d+(?:rc\d+)?)",
+                    line,
+                ):
+                    assert pin == version, (path, line)
+        for candidate in re.findall(r"\b\d+\.\d+\.\d+rc\d+\b", text):
+            assert candidate == version, (path, candidate)
+    if "rc" in version:
+        assert f"rcc_refcert-{version}-py3-none-any.whl" in zenodo["description"]
+
+
+def test_package_description_follows_readme():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    package = (ROOT / "docs" / "PYPI.md").read_text(encoding="utf-8")
+    assert package == render(readme, rcc_refcert.__version__), (
+        "Regenerate the package description with python tools/render_pypi.py"
+    )
+    assert '<a id="' not in package
+    assert not re.search(r"\$[^$\n]+\$", package)
+    assert all(
+        urlsplit(target).scheme == "https"
+        for target in re.findall(r"\]\(([^)\s]+)\)", package)
+    )
+
+
+def test_package_description_pins_release_links_and_preserves_code():
+    readme = "[Run](#run) [Guide](docs/guide.md#part)\n```sh\necho '$HOME $PWD'\n```\n"
+    page = render(readme, "1.2.3")
+    assert "/blob/v1.2.3/README.md#run)" in page
+    assert "/blob/v1.2.3/docs/guide.md#part)" in page
+    assert page.endswith("```sh\necho '$HOME $PWD'\n```\n")
+
+
+def test_refcert_credits_and_paper_citation() -> None:
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    notice = (ROOT / "LICENSE").read_text(encoding="utf-8")
+    software, article = (
+        (ROOT / "CITATION.cff").read_text(encoding="utf-8").split("\nreferences:\n", 1)
+    )
+    article = article.split("  - type: data", 1)[0]
+    zenodo = json.loads((ROOT / ".zenodo.json").read_text(encoding="utf-8"))
+
+    def names(block):
+        return re.findall(r"family-names: (\w+)\n +given-names: (\w+)", block)
+
+    authors = names(software)
+    assert [f"{family}, {given}" for family, given in authors] == [
+        entry["name"] for entry in zenodo["creators"]
+    ]
+    paper_authors = names(article)
+    assert paper_authors == [("Liu", "HongZheng"), ("Tian", "YiNuo"), ("Wu", "Zhiyue")]
+    assert authors == [*paper_authors, ("Cheng", "Jianqun")]
+
+    def credit(pairs):
+        *first, last = [f"{given} {family}" for family, given in pairs]
+        return f"{', '.join(first)}, and {last}"
+
+    assert credit(authors) in notice
+    assert f"{credit(authors)}. *RCC RefCert" in readme
+    assert f"{credit(paper_authors)}. *Structure-Fair" in readme
+    assert "preferred-citation:" not in software
+
+
+def test_published_examples_cite_the_original_datasets() -> None:
+    expected = {
+        "10.5281/zenodo.5197499": "FINITE_DATA_STUDIES.md",
+        "10.5281/zenodo.10723401": "REPLAY_RESEARCH_INPUTS.md",
+        "10.4121/uuid:6e19e9b2-4a2d-40b5-8dd3-a660bf3c0a31": "REPLAY_RESEARCH_INPUTS.md",
+    }
+    cff = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
+    datasets = cff.split("  - type: data")[1:]
+    assert len(datasets) == len(expected)
+    zenodo = json.loads((ROOT / ".zenodo.json").read_text(encoding="utf-8"))
+    assert {
+        item["identifier"]
+        for item in zenodo["related_identifiers"]
+        if item["relation"] == "references" and item["resource_type"] == "dataset"
+    } == expected.keys()
+    notice = (ROOT / "NOTICE.md").read_text(encoding="utf-8")
+    for doi, guide in expected.items():
+        assert sum(f'doi: "{doi}"' in entry for entry in datasets) == 1
+        source = f"https://doi.org/{doi}"
+        assert source in notice and source in zenodo["notes"]
+        assert source in (ROOT / "docs" / guide).read_text(encoding="utf-8")
 
 
 def test_public_text_omits_internal_revision_vocabulary() -> None:
@@ -351,6 +455,19 @@ def test_github_markdown_avoids_known_unsupported_math_syntax() -> None:
             assert token not in text, (
                 f"GitHub-incompatible math token {token!r} in {path.name}"
             )
+
+
+def test_github_math_avoids_html_tag_openers() -> None:
+    # GitHub can drop the right side of an inequality such as "<M_5".
+    for path in (ROOT / "README.md", *ROOT.glob("docs/*.md")):
+        prose = re.sub(
+            r"```.*?```|`[^`\n]*`",
+            "",
+            path.read_text(encoding="utf-8"),
+            flags=re.DOTALL,
+        )
+        for formula in re.findall(r"\$\$.*?\$\$|\$[^$]+\$", prose, flags=re.DOTALL):
+            assert not re.search(r"<[a-zA-Z]", formula), (path, formula)
 
 
 def test_github_markdown_tables_have_consistent_column_counts() -> None:

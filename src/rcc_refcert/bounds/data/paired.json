@@ -1,0 +1,121 @@
+{
+  "schema": "rcc-refcert.task-observation-request",
+  "schema_version": 2,
+  "observations": {
+    "bit_mapping": {
+      "registers": [
+        {
+          "name": "z",
+          "bits_lsb_first": [
+            "x"
+          ]
+        }
+      ],
+      "axes": [
+        "x"
+      ]
+    },
+    "event": {
+      "bit": "x",
+      "equals": 1
+    },
+    "tasks": [
+      {
+        "arm": "target",
+        "task_id": "01",
+        "local_index": null,
+        "raw_counts": {
+          "1": 1
+        },
+        "hits": 1,
+        "shots": 1
+      },
+      {
+        "arm": "target",
+        "task_id": "02",
+        "local_index": null,
+        "raw_counts": {
+          "0": 4
+        },
+        "hits": 0,
+        "shots": 4
+      },
+      {
+        "arm": "target",
+        "task_id": "03",
+        "local_index": null,
+        "raw_counts": {
+          "0": 7
+        },
+        "hits": 0,
+        "shots": 7
+      },
+      {
+        "arm": "reference",
+        "task_id": "11",
+        "local_index": null,
+        "raw_counts": {
+          "1": 0,
+          "0": 2
+        },
+        "hits": 0,
+        "shots": 2
+      },
+      {
+        "arm": "reference",
+        "task_id": "12",
+        "local_index": null,
+        "raw_counts": {
+          "1": 0,
+          "0": 5
+        },
+        "hits": 0,
+        "shots": 5
+      },
+      {
+        "arm": "reference",
+        "task_id": "13",
+        "local_index": null,
+        "raw_counts": {
+          "1": 0,
+          "0": 6
+        },
+        "hits": 0,
+        "shots": 6
+      }
+    ]
+  },
+  "comparison": {
+    "target_label": "synthetic condition A",
+    "reference_label": "synthetic condition B",
+    "pairs": [
+      {
+        "pair_id": "1",
+        "target": "01",
+        "reference": "11",
+        "block": "A"
+      },
+      {
+        "pair_id": "2",
+        "target": "02",
+        "reference": "12",
+        "block": "B"
+      },
+      {
+        "pair_id": "3",
+        "target": "03",
+        "reference": "13",
+        "block": "B"
+      }
+    ]
+  },
+  "sampling": {
+    "method": "paired_geometric_v1",
+    "independent_unit": "pair",
+    "method_timing": "prospective",
+    "independent_fixed_units": true,
+    "selection_mode": "prespecified",
+    "design_source": "paired protocol",
+    "risk_per_tail": "1/8"
+  }
+}

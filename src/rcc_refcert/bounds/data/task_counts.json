@@ -1,0 +1,99 @@
+{
+  "schema": "rcc-refcert.task-observation-request",
+  "schema_version": 1,
+  "budget": {
+    "model": "builtin:paid_pure_reset_v1",
+    "reference": "builtin:uniform",
+    "width": 2,
+    "max_resets": 1,
+    "epsilon": "1/20",
+    "target_id": "synthetic two-qubit preparation"
+  },
+  "observations": {
+    "bit_mapping": {
+      "registers": [
+        {
+          "name": "c",
+          "bits_lsb_first": [
+            "a",
+            "b"
+          ]
+        }
+      ],
+      "axes": [
+        "a",
+        "b"
+      ]
+    },
+    "event": {
+      "axes": [
+        "a",
+        "b"
+      ],
+      "accepted": [
+        "11"
+      ]
+    },
+    "tasks": [
+      {
+        "arm": "target",
+        "task_id": "T1",
+        "local_index": null,
+        "raw_counts": {
+          "00": 2,
+          "11": 14
+        },
+        "hits": 14,
+        "shots": 16
+      },
+      {
+        "arm": "target",
+        "task_id": "T2",
+        "local_index": null,
+        "raw_counts": {
+          "00": 3,
+          "11": 13
+        },
+        "hits": 13,
+        "shots": 16
+      },
+      {
+        "arm": "reference",
+        "task_id": "R1",
+        "local_index": null,
+        "raw_counts": {
+          "00": 4,
+          "01": 4,
+          "10": 4,
+          "11": 4
+        },
+        "hits": 4,
+        "shots": 16
+      },
+      {
+        "arm": "reference",
+        "task_id": "R2",
+        "local_index": null,
+        "raw_counts": {
+          "00": 3,
+          "01": 5,
+          "10": 4,
+          "11": 4
+        },
+        "hits": 4,
+        "shots": 16
+      }
+    ]
+  },
+  "sampling": {
+    "method": "task_geometric_v1",
+    "analysis_role": "acquired_protocol",
+    "analysis_timing": "retrospective",
+    "frozen_method_source": null,
+    "event_selection_mode": "prespecified",
+    "selection_source": "Synthetic exercise: the 11 event and bit mapping are fixed for both arms.",
+    "independent_fixed_tasks": true,
+    "target_risk": "1/20",
+    "reference_risk": "1/20"
+  }
+}

@@ -1,16 +1,15 @@
 # From model qualification to an RCC lower bound
 
-The paired-reset example gives one minimal, reproducible path from a
-structure-fair physical model to a rigorous lower bound on quantum circuit
-complexity $C_{\rm opt}^{(\epsilon)}$. Every state, channel, codeword, cost constant,
-and theorem input is visible in one small construction. Section and equation
-references follow manuscript version 4; see the [paper map](PAPER_MAP.md) for
-version alignment.
+This worked example traces a complete RCC calculation, from model qualification
+to a tight optimum, for preparing $\lvert0\rangle$ from the maximally
+mixed qubit when each terminal reset costs one slot. In this paired-reset
+model, the final state certifies a rigorous lower bound of one slot on optimal
+quantum circuit complexity, and an explicit one-slot program attains it.
+Section and equation references follow [manuscript version 4](PAPER_MAP.md).
 
-The reset pair from Appendix F gives a simple physical mechanism: either reset
-can prepare a pure state, while their uniform average preserves the maximally
-mixed reference. This produces a one-bit endpoint gap and a preparation whose
-cost can be checked directly. The reference-preserving `dephase-or-halt` case
+The two resets from Appendix F prepare opposite pure states. Their uniform
+average preserves the maximally mixed reference, while either pure target lies
+one bit above that reference in max-relative entropy. The reference-preserving `dephase-or-halt` case
 remains a separate, closed-form example of the qualification machinery.
 
 For variable exact spectra, nonzero tolerances, and fixed-projector counts,

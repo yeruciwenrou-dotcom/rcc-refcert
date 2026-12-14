@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Preparation model proof worksheet",
+  "type": "object",
+  "required": [
+    "qualification",
+    "qualification_source",
+    "model",
+    "envelope",
+    "excluded_resources",
+    "scope"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "qualification": {
+      "enum": [
+        "builtin_proved",
+        "external_qualified",
+        "qualification_pending"
+      ]
+    },
+    "qualification_source": {
+      "type": "string",
+      "minLength": 1
+    },
+    "model": {
+      "type": "object",
+      "required": [
+        "id",
+        "width",
+        "reference",
+        "free",
+        "paid",
+        "proof",
+        "quantifier",
+        "output",
+        "free_pure_ancillas",
+        "postselection"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reference": {
+          "type": "string",
+          "minLength": 1
+        },
+        "free": {
+          "type": "string",
+          "minLength": 1
+        },
+        "paid": {
+          "type": "string",
+          "minLength": 1
+        },
+        "proof": {
+          "type": "string",
+          "minLength": 1
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "quantifier": {
+          "type": "string",
+          "minLength": 1
+        },
+        "output": {
+          "type": "string",
+          "minLength": 1
+        },
+        "free_pure_ancillas": {
+          "type": "boolean"
+        },
+        "postselection": {
+          "type": "boolean"
+        }
+      }
+    },
+    "envelope": {
+      "type": "string",
+      "minLength": 1
+    },
+    "excluded_resources": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "scope": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "qualification": {
+            "const": "builtin_proved"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "model": {
+            "properties": {
+              "id": {
+                "const": "paid_pure_reset_v1"
+              },
+              "reference": {
+                "const": "uniform"
+              },
+              "free": {
+                "const": "fixed-width unital CPTP"
+              },
+              "paid": {
+                "const": "one single-qubit pure reset per slot"
+              },
+              "free_pure_ancillas": {
+                "const": false
+              },
+              "postselection": {
+                "const": false
+              },
+              "output": {
+                "const": "unconditional normalized state"
+              },
+              "quantifier": {
+                "const": "fixed/pathwise"
+              }
+            }
+          },
+          "envelope": {
+            "const": "2^k"
+          }
+        }
+      }
+    }
+  ]
+}

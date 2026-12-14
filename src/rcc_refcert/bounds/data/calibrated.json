@@ -1,0 +1,87 @@
+{
+  "schema": "rcc-refcert.task-observation-request",
+  "schema_version": 4,
+  "budget": {
+    "model": "paid_pure_reset_v1",
+    "target_id": "synthetic two-qubit target",
+    "width": 2,
+    "max_resets": 1,
+    "epsilon": "1/20"
+  },
+  "observations": {
+    "bit_mapping": {
+      "registers": [
+        {
+          "name": "c",
+          "bits_lsb_first": [
+            "x"
+          ]
+        }
+      ],
+      "axes": [
+        "x"
+      ]
+    },
+    "event": {
+      "bit": "x",
+      "equals": 1
+    },
+    "tasks": [
+      {
+        "arm": "target",
+        "task_id": "t",
+        "local_index": null,
+        "raw_counts": {
+          "1": 360,
+          "0": 152
+        },
+        "hits": 360,
+        "shots": 512
+      },
+      {
+        "arm": "reference",
+        "task_id": "r",
+        "local_index": null,
+        "raw_counts": {
+          "1": 96,
+          "0": 416
+        },
+        "hits": 96,
+        "shots": 512
+      }
+    ]
+  },
+  "sampling": {
+    "method": "finite_binary_cp_v1",
+    "origin": "synthetic_fixture",
+    "family_id": "family-1",
+    "acquisition_id": "batch-1",
+    "fixed_n_iid": true,
+    "planned_shots": {
+      "target": 512,
+      "reference": 512,
+      "false_positive": 1024,
+      "false_negative": 1024
+    },
+    "risk_per_tail": "1/1000",
+    "selection_mode": "prespecified",
+    "analysis_timing": "prospective",
+    "design_source": "frozen fixture"
+  },
+  "calibration": {
+    "id": "probes",
+    "scope": "same event and classical assignment for the full fixture",
+    "known_probes": true,
+    "common_channel": true,
+    "false_positive": {
+      "task_id": "a",
+      "shots": 1024,
+      "hits": 102
+    },
+    "false_negative": {
+      "task_id": "b",
+      "shots": 1024,
+      "hits": 102
+    }
+  }
+}

@@ -75,6 +75,7 @@ def test_case_json_covers_h3_h4_and_h6(capsys) -> None:
 
 
 def test_json_commands_report_explicit_source_revision(monkeypatch, capsys) -> None:
+    monkeypatch.setattr("rcc_refcert.metadata.REVISION", "unstamped checkout")
     revision = "b" * 40
     monkeypatch.setenv("RCC_REFCERT_SOURCE_REVISION", revision)
     assert main(["examples", "--format", "json"]) == 0
@@ -87,6 +88,7 @@ def test_json_commands_report_explicit_source_revision(monkeypatch, capsys) -> N
 
 
 def test_invalid_source_revision_exits_cleanly(monkeypatch, capsys) -> None:
+    monkeypatch.setattr("rcc_refcert.metadata.REVISION", "unstamped checkout")
     monkeypatch.setenv("RCC_REFCERT_SOURCE_REVISION", "not-a-full-commit")
     with pytest.raises(SystemExit) as error:
         main(["examples", "--format", "json"])
@@ -185,3 +187,13 @@ def test_python_module_entrypoint_runs() -> None:
     )
     assert completed.returncode == 0
     assert "Bundled RCC cases" in completed.stdout
+
+
+def test_stamped_distribution_identifies_its_own_commit(monkeypatch, capsys):
+    revision = "3" * 40
+    monkeypatch.setattr("rcc_refcert.metadata.REVISION", revision)
+    monkeypatch.setenv("RCC_REFCERT_SOURCE_REVISION", "b" * 40)
+    assert main(["examples", "--format", "json"]) == 0
+    assert (
+        json.loads(capsys.readouterr().out)["provenance"]["tested_revision"] == revision
+    )

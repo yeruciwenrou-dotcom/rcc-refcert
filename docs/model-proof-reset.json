@@ -1,0 +1,22 @@
+{
+  "qualification": "builtin_proved",
+  "qualification_source": "MODEL_PROOF_OBLIGATION.md: positivity and induction on the reset count",
+  "model": {
+    "id": "paid_pure_reset_v1",
+    "width": 3,
+    "reference": "uniform",
+    "free": "fixed-width unital CPTP",
+    "paid": "one single-qubit pure reset per slot",
+    "free_pure_ancillas": false,
+    "postselection": false,
+    "output": "unconditional normalized state",
+    "quantifier": "fixed/pathwise",
+    "proof": "Unital free operations preserve the uniform state. One single-qubit pure reset maps the uniform state to at most twice itself in operator order. Positivity and induction give rho <= 2^k I/d after at most k resets."
+  },
+  "envelope": "2^k",
+  "excluded_resources": [
+    "free pure ancillary systems",
+    "postselection"
+  ],
+  "scope": "all fixed-width unital operations and single-site paid pure resets on each path"
+}

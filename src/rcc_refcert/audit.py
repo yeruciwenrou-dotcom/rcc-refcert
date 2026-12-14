@@ -155,6 +155,34 @@ class CaseAnalysis:
         return tuple(outcomes)
 
     @property
+    def interpretation(self) -> str | None:
+        note = self.case.interpretation
+        checks = dict(self.observed_outcomes())
+        phrases = {
+            CheckOutcome.PASS: "passes",
+            CheckOutcome.FAIL: "fails",
+            CheckOutcome.INCONCLUSIVE: "is inconclusive",
+            CheckOutcome.NOT_APPLICABLE: "does not apply",
+        }
+        certificates = [
+            f"The {label} certificate check {phrases[checks[key]]}."
+            for key, label in (
+                (H3_BELLMAN_CHOI, "H.3"),
+                (H4_REFERENCE_POTENTIAL, "H.4"),
+            )
+            if key in checks
+        ]
+        if not certificates:
+            return note
+        if H6_GAIN_COST in checks:
+            certificates.append(
+                f"For the original codewords, the local gain–cost sufficient condition in Eq. (H.70) {phrases[checks[H6_GAIN_COST]]}."
+            )
+        if note:
+            certificates.append(note)
+        return " ".join(certificates)
+
+    @property
     def expectation_mismatches(self) -> tuple[str, ...]:
         observed = dict(self.observed_outcomes())
         mismatches = []

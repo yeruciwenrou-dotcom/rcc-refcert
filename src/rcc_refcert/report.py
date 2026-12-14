@@ -217,8 +217,8 @@ def _case_section(result: CaseAnalysis) -> list[str]:
                 f"{route} | {_number(syntax.suggested_weighted_sum)} | {suggestions} |"
             )
 
-    if result.case.interpretation:
-        lines.extend(["", f"Interpretation: {result.case.interpretation}"])
+    if result.interpretation:
+        lines.extend(["", f"Interpretation: {result.interpretation}"])
     if result.expectation_mismatches:
         lines.extend(
             ["", "Unexpected differences:"]
@@ -235,11 +235,9 @@ def build_reference_report(suite: ReferenceSuite) -> str:
         "# RCC RefCert reference report",
         "",
         (
-            "This report presents executable evidence for RCC's finite-control "
-            "model-qualification layer. It records declared processes, terminating "
-            "program semidensities, and supplied proof objects, including diagnostics "
-            "for whether action code lengths account for their reference gain. "
-            "Paper references use RCC manuscript version 4."
+            "For each finite-control model, the calculations compare the program "
+            "semidensity with its reference and test whether the action code lengths "
+            "cover their reference gains. Equation numbers refer to RCC manuscript version 4."
         ),
         "",
         "## Run summary",
@@ -275,15 +273,11 @@ def build_reference_report(suite: ReferenceSuite) -> str:
                 f"nontrivial generation, and global reset | {appendix_status} |"
             ),
             "",
-            "The summary reports agreement with the declared reference cases.",
-            "",
-            "## Reading the outcomes",
-            "",
-            "- `pass` means that a stated finite numerical condition holds at the displayed tolerance.",
-            "- `fail (expected)` marks an intentional failure of the local gain–cost sufficient condition.",
-            "- `inconclusive (expected)` marks a quantity left open by the current numerical route.",
-            "- `not applicable (expected)` marks a mathematical boundary where that calculation is unavailable.",
-            "- Matrix and certificate outcomes use floating-point numerical evidence at the displayed tolerance.",
+            (
+                "The expected outcomes appear beside the computed results for each model. "
+                "A failed sufficient condition applies to that construction. Other "
+                "certificates for the same model have their own checks."
+            ),
             "",
         ]
     )
@@ -328,8 +322,8 @@ def build_reference_report(suite: ReferenceSuite) -> str:
                 f"`{appendix.f5_initial_purity:.2f} → {appendix.f5_final_purity:.2f}`."
             ),
             (
-                f"- Natural fixed-model `C>1`: `{midpoint:.18f}`, inside a decimal "
-                f"interval of width `{width:.3E}`."
+                f"- Natural fixed-model `C>1`: approximately `{midpoint:.18f}`. "
+                f"The decimal enclosure has width `{width:.3E}`."
             ),
             f"- Global-reset fixed-size constants: {constants}.",
             "",
@@ -358,12 +352,10 @@ def build_reference_report(suite: ReferenceSuite) -> str:
             "## Scientific scope",
             "",
             (
-                "The calculations above establish finite-input and fixed-model numerical "
-                "statements for the declared processes and supplied proof objects. They make "
-                "the Appendix F/H constructions inspectable. The RCC paper supplies the physical "
-                "reference-consistency, faithful-transcription (`TC`), and uniform model-family "
-                "arguments used by the lower bound. H.70 tests the supplied "
-                "codewords. H.3 and H.4 report their own certificate checks."
+                "Each domination constant belongs to the model in its table. "
+                "Applying the circuit-cost lower bound also requires reference consistency "
+                "and faithful transcription (`TC`). A bound for a family of models "
+                "requires a uniform constant across that family."
             ),
             "",
         ]

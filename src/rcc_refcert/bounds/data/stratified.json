@@ -1,0 +1,131 @@
+{
+  "schema": "rcc-refcert.task-observation-request",
+  "schema_version": 3,
+  "sampling": {
+    "family_id": "batch-A",
+    "acquisition_id": "lab/1",
+    "method": "stratified_task_geometric_v1",
+    "selection_mode": "prespecified",
+    "analysis_timing": "prospective",
+    "independent_fixed_tasks": true,
+    "design_source": "Synthetic example with prespecified group weights and a shared upper tail."
+  },
+  "observations": {
+    "bit_mapping": {
+      "registers": [
+        {
+          "name": "c",
+          "bits_lsb_first": [
+            "x"
+          ]
+        }
+      ],
+      "axes": [
+        "x"
+      ]
+    },
+    "event": {
+      "bit": "x",
+      "equals": 1
+    },
+    "tasks": [
+      {
+        "arm": "target",
+        "task_id": "01",
+        "local_index": null,
+        "raw_counts": {
+          "1": 4
+        },
+        "hits": 4,
+        "shots": 4
+      },
+      {
+        "arm": "reference",
+        "task_id": "a",
+        "local_index": null,
+        "raw_counts": {
+          "1": 1
+        },
+        "hits": 1,
+        "shots": 1
+      },
+      {
+        "arm": "reference",
+        "task_id": "b",
+        "local_index": null,
+        "raw_counts": {
+          "0": 9
+        },
+        "hits": 0,
+        "shots": 9
+      },
+      {
+        "arm": "reference",
+        "task_id": "c",
+        "local_index": null,
+        "raw_counts": {
+          "0": 2
+        },
+        "hits": 0,
+        "shots": 2
+      }
+    ]
+  },
+  "design": {
+    "groups": {
+      "T": {
+        "arm": "target",
+        "task_ids": [
+          "01"
+        ],
+        "risks": {
+          "lower": "1/16"
+        }
+      },
+      "H0": {
+        "arm": "reference",
+        "task_ids": [
+          "a",
+          "b"
+        ],
+        "risks": {
+          "upper": "1/32"
+        }
+      },
+      "H1": {
+        "arm": "reference",
+        "task_ids": [
+          "c"
+        ],
+        "risks": {
+          "upper": "1/32"
+        }
+      }
+    },
+    "mixtures": {
+      "target": {
+        "T": 1
+      },
+      "uniform": {
+        "H0": "1/2",
+        "H1": "1/2"
+      },
+      "polar": {
+        "H0": "3/4",
+        "H1": "1/4"
+      }
+    },
+    "contrasts": {
+      "first": {
+        "target": "target",
+        "reference": "uniform"
+      },
+      "second": {
+        "target": "target",
+        "reference": "polar",
+        "reference_multiplier": 2,
+        "epsilon": "1/20"
+      }
+    }
+  }
+}

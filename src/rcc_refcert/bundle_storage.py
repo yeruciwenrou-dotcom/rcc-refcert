@@ -572,9 +572,10 @@ def _read_member(
     return raw
 
 
-def _preflight_directory(stream) -> None:
+def _preflight_directory(stream, *, size=None) -> None:
     """Bound central-directory entries before ZipFile constructs its objects."""
-    size = os.fstat(stream.fileno()).st_size
+    if size is None:
+        size = os.fstat(stream.fileno()).st_size
     if size < 22:
         _fail("archive is missing its end record")
     stream.seek(size - 22)

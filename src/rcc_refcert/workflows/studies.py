@@ -419,7 +419,8 @@ def _cluster_lines(r):
     slots = binary["integer_slots"]
     coverage = _percent(binary["coverage_at_least"])
     evidence = (
-        f"The strongest one-shot information lower bound is {bit_text(bits)} ({names(binary)}), "
+        f"Across the two colors and their intersection, the strongest one-shot "
+        f"information lower bound is {bit_text(bits)} ({names(binary)}), "
         f"with at least {coverage} joint coverage under fixed-size IID sampling."
     )
     if slots is None:
@@ -438,7 +439,8 @@ def _cluster_lines(r):
         )
     else:
         lines.append(
-            f"The model counts {r['reference_model']['atomic_action_classes']} atomic action classes, including halt."
+            f"Each slot in this model offers {r['reference_model']['atomic_action_classes']} "
+            "action classes, including halt."
         )
     for name, witness in r["witnesses"].items():
         value = decimal_string(F(witness["one_shot_bits_lower"]), 9)
@@ -486,7 +488,7 @@ def _cooling_lines(r, *, details):
         lead = f"The optimal cost of the complete model target is {_slots(cost['lower_bound_slots'])}"
     elif cost["interval_slots"] is not None:
         low, high = cost["interval_slots"]
-        lead = f"The complete model target costs between {low} and {high} slots"
+        lead = f"The optimal cost of preparing the complete model target is between {low} and {high} slots"
     else:
         lead = f"The cost of the complete model target is unresolved ({cost['decision'].replace('_', ' ')})"
     lines = [
@@ -568,7 +570,7 @@ def _cooling_lines(r, *, details):
             f"The calibrated readout bounds final target-qubit polarization from below by {decimal_string(F(calibrated), 6)}."
         )
     lines.append(
-        f"The recorded measurements have joint sampling coverage of at least {_percent(r['joint_coverage'])} under fixed-size IID sampling."
+        f"The intervals have joint sampling coverage of at least {_percent(r['joint_coverage'])} under fixed-size IID sampling."
     )
     plan = r["sampling_plan"]
     goal = plan["goal"]["response_above"]

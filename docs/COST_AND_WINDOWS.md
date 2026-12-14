@@ -5,7 +5,8 @@
 
 For a specified model and target, the cost workflow checks which candidate
 programs reach the target within tolerance. In exact diagonal-preserving
-models, it also bounds how much cheaper a successful program could be.
+models, the gap between a feasible program's cost and the certified lower
+bound limits how much further optimization can save.
 Window RCC measures how complexity is distributed across the subsystems of a
 pure or mixed state at a common reference and control bandwidth. You can
 separate local and correlation contributions in one state or track them
@@ -17,10 +18,11 @@ through a preparation, then share the calculation for independent verification.
 | How does changing the tolerance affect the result? | [Cost tasks](#a-complete-cost-task) and [candidate comparisons](#candidate-comparisons) |
 | How do complexity profiles differ across subsystems or between states? | [Subsystem complexity profiles](#subsystem-complexity-profiles) |
 | Can my counts resolve an RCC difference between two states in the same classical measurement window? | [Finite-sample windows](#finite-sample-windows) |
+| How do I compare a state series against a Gibbs thermal or exact diagonal reference? | [Physical-reference state series](REPLAY_RESEARCH_INPUTS.md#compare-a-state-series-with-a-physical-reference) |
 | How do I analyze my own state or model? | [Matrix inputs](#your-own-matrix-and-tensor-labels) and [numerical models](#numerical-models-and-candidate-diagnostics) |
 | How do I save, share and verify the calculation? | [Reports and revalidation](#reports-limits-and-revalidation) |
 
-[Install RCC RefCert 0.4.0 from PyPI](../README.md#install-from-pypi) with Python
+[Install RCC RefCert](../README.md#install) with Python
 3.10 or later. Run the commands below with that interpreter. The
 [source archive](../README.md#install-from-source) also includes example scripts
 and the editable half-erasure request.
@@ -48,10 +50,24 @@ at trace-distance tolerance `1/10`. A verified reference-envelope certificate
 excludes every smaller budget. The five-action candidate prepares the complete
 target, so both endpoints refer to the same task.
 
-The supplied four-action candidate misses this tolerance. Change `epsilon` to
-`"9/20"` and it qualifies, giving **[4,4]**. At `"11/25"`, the result is
-**[4,5]**: the supplied upper bound remains five and the exclusion reaches four.
-A completed analysis can therefore report a failed candidate or an open gap.
+At `"11/25"`, the cost calculation returns **[4,5]**. The general lower
+bound excludes programs shorter than four slots, and the five-slot program
+still reaches the target. At `"9/20"`, the shorter candidate also qualifies,
+giving **[4,4]**.
+
+<a id="why-five-slots-are-necessary"></a>
+
+**Why five slots are necessary at 11/25.** In the [cyclic-reset model](CUSTOM_MODELS.md#cyclic-noisy-reset-register),
+halt takes one slot. A program of at most four slots can reset at most three qubits.
+At least one qubit therefore retains its maximally mixed marginal. The
+rotation merely moves it, and the phase gate preserves that marginal.
+
+The trace distance from this marginal to the target marginal is
+$19/20 - 1/2 = 9/20$. Taking a partial trace cannot increase trace
+distance, so the full output misses the target by at least $9/20$.
+This exceeds $11/25$. The model-specific argument closes the one-slot
+gap in **[4,5]**. Three resets toward zero followed by halt attain
+the boundary $9/20$ exactly.
 
 The exact cost recipes start with a diagonal state and preserve diagonality.
 They evaluate complete targets in their original basis. General matrix models
@@ -64,14 +80,17 @@ does not declare that ideal parameter exactly. The preset accepts `qubits` and `
 try `qubits=3`, `p="9/10"`, `epsilon="1/10"` to obtain **[4,4]**.
 
 To analyze several tolerances, set `epsilon_values` to
-`["1/10", "9/20", "11/25"]`. The channel executions are reused, while each
+`["1/10", "11/25", "9/20"]`. The channel executions are reused, while each
 point has its own request identity. Scan rows refer to the saved candidate
 outputs and omit duplicate trajectory arrays.
 
 ```python
 from rcc_refcert.workflows import (
-    analyze_cost, compare_cost_results, load_workflow_template,
-    render_workflow_result, save_workflow_bundle,
+    analyze_cost,
+    compare_cost_results,
+    load_workflow_template,
+    render_workflow_result,
+    save_workflow_bundle,
 )
 
 request = load_workflow_template("cyclic-reset")
@@ -102,9 +121,14 @@ from rcc_refcert.workflows import analyze_cost, compose_interval, load_workflow_
 run = analyze_cost(load_workflow_template("cyclic-reset"))
 core = run["digests"]["task_core"]
 cost = run["cost"]
-interval = compose_interval(cost["lower_bound_slots"], cost["upper_bound_slots"],
-                            core_digest=core, lower_core=core, upper_core=core,
-                            epsilon=cost["epsilon_exact"])
+interval = compose_interval(
+    cost["lower_bound_slots"],
+    cost["upper_bound_slots"],
+    core_digest=core,
+    lower_core=core,
+    upper_core=core,
+    epsilon=cost["epsilon_exact"],
+)
 print(interval["interval_slots"])  # [5, 5]
 ```
 
@@ -115,7 +139,7 @@ Supply `epsilon_upper <= epsilon <= epsilon_lower` when tolerances differ.
 A lower endpoint obtained from counts retains its original sampling coverage.
 If a lower-bound record has no common task digest, `lower_core=None` skips
 the automatic identity check for that endpoint. Record how the entries above
-match, including the external circuit’s verified cost and feasibility. If
+match, including the external circuit's verified cost and feasibility. If
 the records leave the task identity unresolved, report the endpoints separately.
 
 ### Build a half-erasure channel
@@ -142,30 +166,30 @@ at the tighter tolerance, while the computed lower bound is three.
 ## Cooling and the remaining optimality gap
 
 ```bash
-python -m rcc_refcert cost template algorithmic-cooling > cooling.json
-python -m rcc_refcert cost analyze cooling.json --format json --output cooling-result.json
+python -m rcc_refcert cost template algorithmic-cooling > cooling-cost.json
+python -m rcc_refcert cost analyze cooling-cost.json --format json --output cooling-result.json
 ```
 
 Each refresh replaces both bath qubits with independent states whose
 ground-state probability is `9/10`. Compression exchanges the basis states
 `011` and `100`. The complete
-target is produced by `R(CR)^3H`, with target-qubit probability `3078/3125`.
+target is produced by `R(CR)^3H`, with target-qubit ground-state probability `3078/3125`.
 Here, R denotes bath refresh, C reversible compression, and H halt.
 
 At tolerance `1/50`, the gain bound excludes costs below six and the supplied
-six-action word reaches the target, giving **[6,6]**.
+six-action word reaches the required accuracy, giving **[6,6]**. Its target-qubit
+ground-state probability is `243/250`.
 At tolerance `1/100`, the reported interval is **[6,8]**. The lower endpoint
 comes from the verified gain relaxation; the eight-action witness supplies the
 upper endpoint. The software preserves this distinction even when a separate
 small-program enumeration can establish a sharper optimum.
 
 The information/transcription route is available through
-[`bound`](TERMINAL_BOUNDS.md) and the certificate examples. For example, the cyclic-reset
-example still returns two slots along that route. The gain-budget method does
-not replace the physical scale by the logarithm of a local gain. The
-code-weighted gain–cost test (H.70) checks a sufficient local condition; its
-failure does not invalidate an independently verified unweighted gain
-certificate.
+[`bound`](TERMINAL_BOUNDS.md) and the certificate examples. For the cyclic-reset example
+this route gives a lower bound of two slots. The control bandwidth sets the
+physical scale. The gain-budget calculation uses a separately verified bound
+on the unweighted actions. That certificate can hold even when the
+code-weighted local test (H.70) fails.
 
 For an exact-cost request, omit `gain_certificate` or set it to `"auto"` to
 verify the preset certificate (or a reference envelope for a custom model).
@@ -203,9 +227,9 @@ program costs U slots and a better one could save at most `U-L`. When `L>0`,
 its cost is at most `U/L` times the optimum. Crossed endpoints (`L>U`)
 signal conflicting evidence.
 
-Use `cost compare --additive-gap 0` to test optimality, or supply
+To test optimality, run `python -m rcc_refcert cost compare result-a.json result-b.json --additive-gap 0` or supply
 `criterion={"additive_gap": 0}` to the Python API. A closed interval such as
-`[5,5]` certifies the optimum. With `[4,5]`, a five-slot program's optimality
+`[5,5]` certifies the optimum. From `[4,5]` alone, a five-slot program's optimality
 remains unresolved. `criterion_status` records `certified` or `unresolved`,
 and `meets_criterion` is respectively `true` or `null`. Positive additive
 gaps and multiplicative factors use the same evidence rule. Shared results
@@ -252,9 +276,11 @@ comparison controls. Use `probe show ID --format json` for the complete probe
 record, or `probe export ID` for its executable request.
 
 For a retained subsystem A, the uniform product reference gives
-`deficit_bits = log2(d_A) - S(rho_A)` and
-`rcc_main_term = deficit_bits / log2(Gamma)`, in `st_R`. Both units and the source of Gamma
-remain in the result. `keep` names the systems retained by a partial trace.
+`entropy_deficit_bits = log2(d_A) - S(rho_A)` (exported as `deficit_bits` in CSV)
+and `rcc_main_term = entropy_deficit_bits / log2(Gamma)`, in `st_R`. The JSON field
+`rcc_main_term_unit` identifies this unit for all profiles. The `reference` object
+records the action-class count (`gamma_exact`), bandwidth (`g_bits`) and its source.
+`keep` names the systems retained by a partial trace.
 Tensor axes follow the input order, with the leftmost axis most significant.
 An empty window has zero deficit; the full window gives the global quantity.
 
@@ -291,13 +317,21 @@ parameters={...})` regenerates a parameterized instance and its identity; use
 `p` or `cycles` for W3. The instance digest identifies the declared probe
 parameters; the separate request digest identifies the actual edited inputs.
 
+For a reusable probe, save the subsystem labels, tensor order, basis,
+reference and bandwidth alongside the request digest. Record one comparison
+it resolves and one it misses. The [Bell example](AGENT_GUIDE.md#can-the-z-histogram-distinguish-these-two-preparations)
+illustrates why the measurement basis matters. For a new dataset, check the
+joint outcomes and decoding before applying the probe. A measurement chosen
+from the current results can be fixed in advance for a fresh acquisition.
+
 ### Follow a preparation trajectory
 
 W3 is a preparation task, so send its request to **`cost analyze`**:
 
 ```bash
 python -m rcc_refcert probe export w3-cooling-trajectory > trajectory.json
-python -m rcc_refcert cost analyze trajectory.json --details --bundle trajectory.rccbundle --csv trajectory.csv --plot trajectory.svg
+python -m rcc_refcert cost analyze trajectory.json \
+  --details --bundle trajectory.rccbundle --csv trajectory.csv --plot trajectory.svg
 ```
 
 The CSV and figure show the global reading, subsystem readings and the partition correlation for each program step. Figures require the `plots` extra. The Python entry point is `rcc_refcert.workflows.export_window_files`.
@@ -432,7 +466,9 @@ and [bundle verification](ANALYSIS_BUNDLES.md#complete-projective-readouts).
 from rcc_refcert.workflows import StateInput, analyze_windows, load_workflow_template
 
 state = StateInput.numeric(
-    [[0.8, 0.0], [0.0, 0.2]], (2,), ("spin",),
+    [[0.8, 0.0], [0.0, 0.2]],
+    (2,),
+    ("spin",),
     policy={"mode": "roundoff_only", "tolerance": 1e-10, "repair_budget": 1e-10},
 )
 request = load_workflow_template("window-state")
@@ -451,7 +487,9 @@ keep its array and name axes from highest qubit index to zero:
 
 ```python
 state = StateInput.numeric(
-    dm.data, (2,) * n, tuple(f"q{i}" for i in reversed(range(n))),
+    dm.data,
+    (2,) * n,
+    tuple(f"q{i}" for i in reversed(range(n))),
     policy={"mode": "roundoff_only", "tolerance": 1e-10, "repair_budget": 1e-10},
 )
 ```
@@ -460,7 +498,9 @@ For a QuTiP density operator `rho`, preserve tensor order:
 
 ```python
 state = StateInput.numeric(
-    rho.full(), tuple(rho.dims[0]), tuple(labels),
+    rho.full(),
+    tuple(rho.dims[0]),
+    tuple(labels),
     policy={"mode": "roundoff_only", "tolerance": 1e-10, "repair_budget": 1e-10},
 )
 ```
@@ -511,11 +551,9 @@ and `destination`. Its Kraus matrices have destination rows and source columns,
 including transitions between control blocks of different dimensions. In the
 Python model these keys are `(source, destination)`.
 
-Schema-1 numeric models with only self-edges remain readable. Cross-control
-records from the first development build have ambiguous edge directions:
-re-export the original `FiniteControlModel` with the current serializer and
-rerun the task. Changing a schema number alone does not resolve that ambiguity.
-This model format is separate from the analysis-bundle container version.
+For a schema-1 model with transitions between control blocks, re-export
+the original `FiniteControlModel` to record the direction of each edge.
+Models with self-edges alone can be read directly.
 
 Numerical candidate execution uses the existing unweighted physical channel
 semantics. The actual trace distance is computed against the original target;
@@ -531,29 +569,33 @@ trajectories require one compatible control-block layout.
 ### Export reports and plots
 
 Text, JSON and Markdown present the same stored result. Text wraps at 80
-columns by default; `--width 120` changes presentation only. Optional graphics
-and CSV come from saved window quantities:
+columns by default; `--width 120` changes presentation only. CSV and plots use the saved
+window quantities. For plots, [install the plots extra for the same
+version](../README.md#install) as your analysis. From source, use
+`python -m pip install ".[plots]"` in the project root.
 
 ```bash
-python -m pip install "rcc-refcert[plots]==0.4.0"
 python -m rcc_refcert window analyze windows.json --csv profile.csv --plot profile.svg
 python -m rcc_refcert window analyze windows.json --format markdown --output report.md
 ```
 
 The plots extra exports SVG, PNG and PDF for up to 128 rows. In known-state
-and trajectory CSV files, `kind == "subsystem"` selects the subsystem rows
-from the 0.3.0 export. All row types give the calibrated value in `reading_st_R`.
+and trajectory CSV files, `kind == "subsystem"` selects the subsystem rows.
+Each row gives the calibrated value in `reading_st_R`.
 
 **Read a measured window.** Each figure row corresponds to one CSV row.
-The CSV identifies the dataset, sampling event and window scope. The `quantity`
+The CSV identifies the dataset, sampling event and window scope. The
+`count_origin` column distinguishes observed, simulated and synthetic counts.
+For a difference A − B, `count_origin` refers to A and `subtracted_count_origin`
+to B. The `quantity`
 column distinguishes the original measurement window, a coarse-graining, a
 product marginal and the classical correlation. For example, a coarse window
 and a subsystem can share the label A. The report and figure identify both by
 what they measure. Repeated measurements of the same quantity carry the dataset
 name in the figure.
 A dot and an end cap mark the lower and upper endpoints. A right-pointing
-triangle marks a lower bound. An unresolved ordering leaves both difference
-endpoints empty.
+triangle marks a lower bound. A difference interval that straddles zero leaves the ordering
+unresolved. Empty endpoints mean no interval was computed.
 
 **Read a retained branch.** A diamond at zero marks the exact contribution
 of a branch with known zero retention probability. If retention is estimated
@@ -573,12 +615,14 @@ file and the other results remain available.
 | Saved trajectory states / window evaluations | 256 / 256 |
 | Matrix or vector working elements | 1,048,576 |
 | JSON nodes per task or state / compound record | 200,000 / 2,000,000 |
-| UTF-8 bytes per JSON input or bundle data member | 32 MiB |
+| UTF-8 bytes per ordinary workflow JSON input or bundle data member | 32 MiB |
+| UTF-8 bytes for an expanded task-count request | 128 MiB, subject to the complete archive limit |
 
 Compound records retain original and effective inputs, outputs and diagnostics,
 so they have a larger aggregate capacity than a single task. Readers and writers
 use the same limits for each role; JSON nesting is limited to 40 levels and
-string content to 16 MiB. A bundle member's byte limit applies separately.
+ordinary JSON documents allow 16,777,216 characters of string content.
+For expanded task counts, see [the request and archive limits](TERMINAL_BOUNDS.md#replaying-high-cardinality-task-counts).
 
 Checks precede dense allocations and optional trajectory storage. These are
 work bounds, not runtime guarantees. Exact DP uses syntax states and budgets,
@@ -595,12 +639,16 @@ reports its own status separately.
 
 ### Execution status
 
-Cost and window analyses exit 0 on completion, 1 for a partial result, 2 for
-input errors, 3 for a preflight resource limit and 130 on interruption. With
+Cost and window analyses exit 0 on completion, 1 for partial execution or
+delivery, 2 for input errors, 3 for a preflight resource limit and 130 on
+interruption. [Reference-series runs](REPLAY_RESEARCH_INPUTS.md#compare-a-state-series-with-a-physical-reference) use 1 for resource limits and can exit 0
+with `analysis_state=partial` when only some quantities are resolved. Check
+each quantity's status in the result. With
 the default certificate policy, a failed inequality returns `certificate_failed`
 (exit 1) and a malformed certificate returns `invalid_input` (exit 2).
 Each result or failure carries a run identifier.
-An unresolved numerical input or tolerance comparison returns a partial result
+For a cost candidate or a single state window, an unresolved numerical
+input or tolerance comparison returns a partial result
 and exit 1. A definite numerical candidate miss remains a completed analysis.
 If bundle saving fails after calculation, the CLI still delivers the scientific
 result, records the delivery error and exits 1.
@@ -612,8 +660,10 @@ Preparation-cost and known-state window bundles use container schema 2.
 object bindings and stored-result consistency; it does not rerun the physical
 model. `verify` rebuilds the recipe, checks evidence, executes candidates and
 recalculates windows from the saved effective inputs. It preserves author
-history and writes a separate recipient result. Numerical semantic comparison
-uses a 1e-10 relative/absolute scale; exact rational strings remain exact.
+history and writes a separate recipient result. Most numerical comparisons use
+relative and absolute tolerances of `1e-10`. For diagonal states, window
+verification compares entropy deficits, mutual information and their scaled
+values using relative tolerance only. Exact rational strings remain exact.
 Bitwise same-version replay is reported separately. Different producer versions
 can still have matching newly computed scientific results.
 
@@ -624,11 +674,12 @@ The recipient's resource ceilings constrain the first reconstruction as well as
 fresh calculation; the author's saved limits and input identity remain intact.
 
 A changed numerical policy defines a new task, so schema-2 verification uses
-the saved policy. Schema-1 model and certificate bundles, including their
-spectrum and projector-count requests, remain readable from 0.2.0.
+the saved policy.
 
-Finite-sample projective readouts use **container schema 4** and require
-0.4.0 or later. `inspect` checks the archive and its acquisition bindings.
+Finite-sample projective readouts use **container schema 4**.
+`inspect` checks the archive and its acquisition bindings.
 `verify` starts from the saved counts and recomputes the sampling coverage,
 window bounds, retention contributions and any eligible preparation-cost
-bounds. The [bundle guide](ANALYSIS_BUNDLES.md) lists the reader for each format.
+bounds. Thermal and exact-diagonal reference-series analyses use
+**container schema 6** ([state-series replay](REPLAY_RESEARCH_INPUTS.md#compare-a-state-series-with-a-physical-reference)).
+The [bundle guide](ANALYSIS_BUNDLES.md) lists the reader for each format.

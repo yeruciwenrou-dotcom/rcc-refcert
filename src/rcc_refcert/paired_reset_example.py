@@ -371,10 +371,7 @@ def render_paired_reset_report(result: dict[str, Any]) -> str:
     lines = [
         "# RCC paired-reset lower-bound example",
         "",
-        (
-            "A fixed one-qubit model connects an explicit program semidensity "
-            "to the one-shot RCC lower-bound theorem."
-        ),
+        consequence["statement"],
         "",
         "## Declared model",
         "",
@@ -386,7 +383,7 @@ def render_paired_reset_report(result: dict[str, Any]) -> str:
         f"| Cost unit | {model['cost_unit']} |",
         f"| Transcription envelope | `{model['transcription_envelope']}` |",
         "",
-        "## Executed chain",
+        "## Cost bounds",
         "",
         "| Stage | Result |",
         "|---|---|",
@@ -419,21 +416,6 @@ def render_paired_reset_report(result: dict[str, Any]) -> str:
         "",
         "## How the one-slot optimum follows",
         "",
-        "| Layer | What is established here |",
-        "|---|---|",
-        (
-            "| Software | Constructs the finite program semidensity; evaluates its "
-            "trace, spectrum, and domination constant; checks supplied H.3/H.4 "
-            "proof objects and H.77 balance; computes the exact epsilon-zero "
-            "information gap; verifies the one-slot target-preparation witness. |"
-        ),
-        (
-            "| Analytic model inputs | Declares the physical reference meaning, "
-            "identifies the complete two-program domain, supplies exact faithful "
-            "transcription, and fixes the model scope. |"
-        ),
-        ("| Joint theorem consequence | " + consequence["statement"] + " |"),
-        "",
         (
             f"The local H.70 sufficient route returns `{h70['outcome']}` with "
             f"weighted sum `{h70['current_weighted_sum']}`; H.76 re-encoding "
@@ -442,7 +424,7 @@ def render_paired_reset_report(result: dict[str, Any]) -> str:
             "and aggregate H.77 balance."
         ),
         "",
-        "Analytic inputs retained explicitly:",
+        "### Model assumptions",
         "",
         f"- RCon: {analytic['reference_consistency']}",
         f"- TC: {analytic['faithful_transcription']}",

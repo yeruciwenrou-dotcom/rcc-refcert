@@ -162,8 +162,8 @@ def test_old_producer_is_compared_without_claiming_same_version_replay(tmp_path)
     payload.analysis["producer"]["version"] = "0.1.3"
     for entry in payload.analysis["requests"]:
         entry["record"]["producer"]["version"] = "0.1.3"
-        with pytest.raises(InputError, match="differs"):
-            replay_record(entry["record"])
+        replay = replay_record(entry["record"])
+        assert replay["matches"] and replay["producer_version"] == "0.1.3"
     historical = tmp_path / "historical.rcc"
     save_bundle_payload(
         historical, payload.model, payload.certificate, analysis=payload.analysis

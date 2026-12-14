@@ -13,7 +13,14 @@ def dagger(matrix: Array) -> Array:
 
 def hermitian_part(matrix: Array) -> Array:
     matrix = np.asarray(matrix, dtype=complex)
-    return 0.5 * (matrix + dagger(matrix))
+    adjoint = dagger(matrix)
+    # Scale first only where addition overflows, preserving subnormal entries.
+    with np.errstate(over="ignore", invalid="ignore"):
+        result = 0.5 * (matrix + adjoint)
+    overflow = ~np.isfinite(result)
+    if np.any(overflow):
+        result[overflow] = 0.5 * matrix[overflow] + 0.5 * adjoint[overflow]
+    return result
 
 
 def hermiticity_error(matrix: Array) -> float:

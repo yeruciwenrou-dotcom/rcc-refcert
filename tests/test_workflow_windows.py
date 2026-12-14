@@ -15,6 +15,7 @@ from rcc_refcert.workflows import (
     export_probe,
     list_probes,
     load_workflow_template,
+    render_workflow_result,
     save_workflow_bundle,
 )
 from rcc_refcert.workflows.core import InputError
@@ -159,6 +160,11 @@ def test_numerical_policy_preserves_original_and_limits_repairs():
             diag = r["profiles"][0]["input_diagnostics"]
             assert diag["repair_applied"]
             assert diag["derived_digest"] != diag["original_digest"]
+            report = " ".join(render_workflow_result(r, details=True).split())
+            assert "repair budget of 1e-10" in report
+            assert (
+                diag["original_digest"] in report and diag["derived_digest"] in report
+            )
     invalid = StateInput.numeric(
         np.diag([1.1, -0.1]),
         (2,),
@@ -217,6 +223,23 @@ def test_every_probe_exports_runs_and_revalidates(tmp_path, probe):
     assert fresh["fresh_result"]["run_id"] != result["run_id"]
 
 
+@pytest.mark.parametrize("probe", ["w1-quantum-organization", "w3-cooling-trajectory"])
+def test_archived_window_unit_is_implicit_or_st_r(tmp_path, probe):
+    request = export_probe(probe)
+    nested = request["kind"] == "cost_analysis"
+    result = analyze_cost(request) if nested else analyze_windows(request)
+    windows = result["windows"] if nested else result
+    assert windows.pop("rcc_main_term_unit") == "st_R"
+
+    path = tmp_path / "legacy.rccbundle"
+    save_workflow_bundle(path, request, result)
+    assert verify_analysis_bundle(path)["historical_results_supported"] is True
+
+    windows["rcc_main_term_unit"] = "bit"
+    with pytest.raises(InputError, match="rcc_main_term_unit"):
+        save_workflow_bundle(path, request, result, overwrite=True)
+
+
 def test_probe_parameter_change_has_an_identity_and_a_real_effect():
     request = export_probe("w1-quantum-organization", parameters={"mixing": "1"})
     assert (
@@ -249,3 +272,45 @@ def test_integer_alphabet_can_have_noninteger_bandwidth(gamma):
     scale = analyze_windows(request)["reference"]
     assert scale["gamma_exact"] == str(gamma)
     assert scale["g_bits"] == pytest.approx(np.log2(int(gamma)))
+
+
+def test_svg_glyph_coordinates_survive_readers_that_drop_path_scales(tmp_path):
+    from xml.etree import ElementTree
+
+    mpl = pytest.importorskip("matplotlib")
+    from matplotlib.figure import Figure
+
+    from rcc_refcert.workflows.windows import save_window_figure
+
+    fig = Figure()
+    fig.text(0.1, 0.5, r"Window RCC $\Gamma_R=4$")
+    dst = tmp_path / "labels.svg"
+    with mpl.rc_context({"svg.fonttype": "path"}):
+        save_window_figure(fig, dst, False)
+    root = ElementTree.parse(dst)
+    paths = root.findall(".//{*}defs/{*}path[@d]")
+    assert paths and root.findall(".//{*}use")
+    assert all(p.get("transform") != "scale(0.015625)" for p in paths)
+
+
+def test_inline_glyph_scale_only_converts_recognized_outlines():
+    from rcc_refcert.workflows.windows import _GLYPH_PATH, _inline_glyph_scale
+
+    glyph = b'<path id="font-A" d="M 64 -32 \nQ 0 128 32 64 z" transform="scale(0.015625)"/>'
+    expected = b'<path id="font-A" d="M 1.0 -0.5 \nQ 0.0 2.0 0.5 1.0 z"/>'
+    keep = (
+        b'<path id="arc" d="M 0 0 A 1 2 0 0 1 2 3" transform="scale(0.015625)"/>'
+        b'<path id="line" d="M 64 64" transform="scale(2)"/>'
+        b'<use xlink:href="#font-A" transform="translate(64 32)"/>'
+    )
+    assert _GLYPH_PATH.sub(_inline_glyph_scale, glyph + keep) == expected + keep
+
+
+def test_global_window_and_limited_profile_are_distinct():
+    request = export_probe("w1-quantum-organization")
+    request.pop("probe")
+    request["windows"][0]["id"] = "global"
+    result = analyze_windows(request, limits={"max_trajectory_states": 1})
+    report = " ".join(render_workflow_result(result).split())
+    assert "1 of 2 profiles shown (resource limit reached)" in report
+    assert "global: C=2" in report and "subsystem: global: C=1" in report

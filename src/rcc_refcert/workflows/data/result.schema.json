@@ -65,7 +65,13 @@
         "required": [
           "profiles",
           "reference"
-        ]
+        ],
+        "properties": {
+          "rcc_main_term_unit": {
+            "const": "st_R",
+            "description": "Unit of rcc_main_term in every profile. Earlier window results use the same unit implicitly."
+          }
+        }
       }
     }
   ],

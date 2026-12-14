@@ -6,13 +6,16 @@ import csv
 import io
 import math
 import os
+import re
 import tempfile
 import uuid
 from fractions import Fraction
 from pathlib import Path
+from textwrap import fill
 
 import numpy as np
 
+from . import reference_diagonal as diagonal
 from .core import (
     InputError,
     WorkflowLimits,
@@ -102,16 +105,19 @@ def _diagonal_marginal(state, keep):
     return result
 
 
-def _quantity(state, matrix, keep, g):
+def _quantity(state, matrix, keep, g, weights, revision):
     axes = [i for i, label in enumerate(state.subsystem_labels) if label in keep]
     size = math.prod(state.subsystem_dims[i] for i in axes)
     if state.kind == "diagonal_exact":
         probabilities = _diagonal_marginal(state, axes)
-        entropy = -math.fsum(
-            float(p) * (math.log2(p.numerator) - math.log2(p.denominator))
-            for p in probabilities
-            if p
-        )
+        if revision >= 11:
+            entropy = diagonal.rational_entropy(probabilities)
+        else:
+            entropy = -math.fsum(
+                float(p) * (math.log2(p.numerator) - math.log2(p.denominator))
+                for p in probabilities
+                if p
+            )
         spectrum = {"probabilities_exact": [exact_text(p) for p in probabilities]}
     else:
         reduced = reduced_matrix(matrix, state.subsystem_dims, axes)
@@ -127,7 +133,16 @@ def _quantity(state, matrix, keep, g):
             "entropy_probabilities_numeric": positive.tolist(),
             "roundoff_mass_adjustment": float(np.abs(positive - eigenvalues).sum()),
         }
-    deficit = math.log2(size) - entropy
+    if weights is None:
+        deficit = math.log2(size) - entropy
+    else:
+        marginal = diagonal.marginal(weights, state.subsystem_dims, axes)
+        deficit = diagonal.compare_weights(marginal, [1] * size, revision=revision)[
+            "D_bits"
+        ]
+        if deficit is None:
+            raise InputError("uniform deficit below binary64 resolution")
+
     return {
         "keep": list(keep),
         "dimension": size,
@@ -207,11 +222,20 @@ def normalize_window_request(request, *, limits=None):
 
 def analyze_windows(request, *, limits=None):
     """Measure global and subsystem RCC for states on the declared reference scale."""
-    from .api import producer
     from .pvm import REQUEST, analyze_pvm_windows
+    from .reference_series import REQUEST as SERIES_REQUEST
+    from .reference_series import analyze_reference
 
+    if isinstance(request, dict) and request.get("schema") == SERIES_REQUEST:
+        return analyze_reference(request, limits=limits)
     if isinstance(request, dict) and request.get("schema") == REQUEST:
         return analyze_pvm_windows(request, limits=limits)
+
+    return _analyze_windows(request, limits=limits)
+
+
+def _analyze_windows(request, *, limits, revision=diagonal.REVISION, diagonal_ids=None):
+    from .api import producer
 
     original, effective, states, scale, limits = normalize_window_request(
         request, limits=limits
@@ -252,8 +276,18 @@ def analyze_windows(request, *, limits=None):
             unresolved = True
             profiles.append(profile)
             continue
+        weights = None
+        if state.kind == "diagonal_exact":
+            weights = state.data
+        elif np.count_nonzero(matrix) == np.count_nonzero(matrix.diagonal()):
+            from .reference_identity import ExactState
+
+            weights = ExactState(matrix, state.subsystem_dims).diagonal_weights
+        if weights is not None and diagonal_ids is not None:
+            diagonal_ids.add(record["id"])
         quantities = {
-            keep: _quantity(state, matrix, keep, scale["g_bits"]) for keep in unique
+            keep: _quantity(state, matrix, keep, scale["g_bits"], weights, revision)
+            for keep in unique
         }
         global_q = quantities[tuple(labels)]
         profile["global_quantity"] = global_q
@@ -267,6 +301,16 @@ def analyze_windows(request, *, limits=None):
             information = (
                 left["entropy_bits"] + right["entropy_bits"] - global_q["entropy_bits"]
             )
+            if weights is not None:
+                information = diagonal.partition_information(
+                    weights,
+                    state.subsystem_dims,
+                    [labels.index(v) for v in partition["left"]],
+                    [labels.index(v) for v in partition["right"]],
+                    revision=revision,
+                )
+                if information is None:
+                    raise InputError("partition information below binary64 resolution")
             profile["partition"] = {
                 "left": left,
                 "right": right,
@@ -285,12 +329,14 @@ def analyze_windows(request, *, limits=None):
         "schema_version": 1,
         "kind": "window_analysis",
         "producer": producer(),
+        "diagonal_calculator_revision": revision,
         "artifact_role": "author_analysis",
         "run_id": uuid.uuid4().hex,
         "original_request": original,
         "effective_request": effective,
         "digests": {"request": digest(effective)},
         "reference": scale,
+        "rcc_main_term_unit": "st_R",
         "execution": {
             "state": "partial" if limited or unresolved else "completed",
             "reason": "resource_limited"
@@ -312,7 +358,7 @@ def analyze_windows(request, *, limits=None):
     }
 
 
-def attach_cost_windows(result, *, limits):
+def attach_cost_windows(result, *, limits, diagonal_ids=None):
     from ..limits import ResourceLimitError
     from .core import BudgetError
 
@@ -352,7 +398,9 @@ def attach_cost_windows(result, *, limits):
         "limits": limits.as_dict(),
     }
     try:
-        result["windows"] = analyze_windows(window_request, limits=limits)
+        result["windows"] = _analyze_windows(
+            window_request, limits=limits, diagonal_ids=diagonal_ids
+        )
         nested = result["windows"]["execution"]
         reason = "resource_limited" if len(records) > 256 else nested["reason"]
         if reason and result["execution"]["state"] == "completed":
@@ -383,7 +431,49 @@ def _close(a, b, tolerance=1e-10):
     return type(a) is type(b) and a == b
 
 
+def diagonal_readings_match(history, fresh, diagonal_ids):
+    """Require relative agreement for nonnegative diagonal readings, including zero."""
+
+    def agrees(old, new, fields):
+        return all(
+            type(old[k]) is float
+            and math.isclose(old[k], new[k], rel_tol=1e-10, abs_tol=0.0)
+            for k in fields
+        )
+
+    for old, new in zip(history["profiles"], fresh["profiles"]):
+        if new["id"] not in diagonal_ids:
+            continue
+        if old["global_quantity"] is None:
+            return False
+        pairs = [
+            (old["global_quantity"], new["global_quantity"]),
+            *zip(old["windows"], new["windows"]),
+        ]
+        if new["partition"] is not None:
+            if old["partition"] is None or not agrees(
+                old["partition"],
+                new["partition"],
+                ("total_correlation_bits", "total_correlation_scaled"),
+            ):
+                return False
+            pairs.extend(
+                (old["partition"][k], new["partition"][k]) for k in ("left", "right")
+            )
+        if any(
+            not agrees(x, y, ("entropy_deficit_bits", "rcc_main_term"))
+            for x, y in pairs
+        ):
+            return False
+    return True
+
+
 def check_window_history(history, *, limits):
+    revision = history.get("diagonal_calculator_revision", 10)
+    if type(revision) is not int or revision not in (10, diagonal.REVISION):
+        raise InputError("history: unsupported diagonal calculator revision")
+    if history.get("rcc_main_term_unit", "st_R") != "st_R":
+        raise InputError("history: expected rcc_main_term_unit to be st_R")
     _, effective, states, scale, _ = normalize_window_request(
         history["effective_request"], limits=limits
     )
@@ -487,7 +577,7 @@ def check_window_history(history, *, limits):
 def _window_number(value):
     if value == 0:
         return "0"
-    return "~0" if abs(value) < 1e-12 else f"{value:.10g}"
+    return "~0" if -1e-12 < value < 0 else f"{value:.10g}"
 
 
 def _window_bits(value):
@@ -496,16 +586,65 @@ def _window_bits(value):
     return f"{number} {unit}"
 
 
-def window_report_lines(result, *, details=False):
-    from .render import _decision_label, density_check_lines
+def _window_labels(result):
+    """Resolve collisions after adding the generated series, keeping CSV IDs intact."""
+    labels = {("global", "global"): "global"}
+    settings = result["effective_request"]
+    part = settings["partition"]
+    if part is not None:
+        left, right = (", ".join(part[side]) for side in ("left", "right"))
+        name = f"correlation ({left} | {right})"
+        labels["partition_correlation", name] = name
+    used = set(labels.values())
+    for window in settings["windows"]:
+        name = window["id"]
+        base = " ".join(name.split())
+        if base in used and not base.startswith("subsystem: "):
+            base = f"subsystem: {base}"
+        label = base
+        index = 1
+        while label in used:
+            index += 1
+            label = f"{base} [{index}]"
+        used.add(label)
+        labels["subsystem", name] = label
+    return labels
 
+
+def _profile_note(result):
+    requested = len(result["effective_request"]["states"])
+    resolved = sum(p["global_quantity"] is not None for p in result["profiles"])
+    if resolved == requested:
+        return ""
+    reasons = []
+    if len(result["profiles"]) < requested:
+        reasons.append("resource limit reached")
+    if resolved < len(result["profiles"]):
+        reasons.append("numerical checks unresolved")
+    reason = ", ".join(reasons)
+    return f"{resolved} of {requested} profiles shown ({reason})"
+
+
+def window_report_lines(result, *, details=False):
+    from .render import _decision_label, _repair_note, density_check_lines
+
+    display = _window_labels(result)
     ref = result["reference"]
     lines = ["RCC subsystem complexity profiles"]
+    if note := _profile_note(result):
+        lines.append(note)
     if result["decision"] != "window_analysis":
         lines.append(f"Decision: {_decision_label(result['decision'])}")
     lines += [
-        f"Reference: uniform product support; Gamma={ref['gamma_exact']}; g_R={_window_bits(ref['g_bits'])} per atomic slot",
-        "C is the state-side RCC reading in st_R (1 st_R = g_R bits).",
+        (
+            f"The reference is uniform on the declared product support. Each atomic slot "
+            f"offers Gamma={ref['gamma_exact']} action classes, giving a bandwidth of "
+            f"g_R={_window_bits(ref['g_bits'])} per slot."
+        ),
+        (
+            "For each subsystem A, C = [log2(d_A) - S(rho_A)] / g_R is the "
+            "entropy deficit relative to the uniform state, expressed in st_R."
+        ),
     ]
     records = {record["id"]: record for record in result["effective_request"]["states"]}
     for profile in result["profiles"]:
@@ -529,9 +668,17 @@ def window_report_lines(result, *, details=False):
             lines.append("  Numerical input checks unresolved: " + reason)
             lines.extend("  " + check for check in checks)
             continue
-        for q in [{"id": "global", **profile["global_quantity"]}, *profile["windows"]]:
+        diagnostics = profile["input_diagnostics"]
+        if diagnostics.get("repair_applied"):
             lines.append(
-                f"  {q['id']}: C={_window_number(q['rcc_main_term'])} st_R; entropy={_window_bits(q['entropy_bits'])}; deficit={_window_bits(q['entropy_deficit_bits'])}"
+                "  Profile computed from the repaired state. "
+                + _repair_note(diagnostics)
+            )
+        readings = [("global", profile["global_quantity"])]
+        readings.extend((display["subsystem", q["id"]], q) for q in profile["windows"])
+        for label, q in readings:
+            lines.append(
+                f"  {label}: C={_window_number(q['rcc_main_term'])} st_R; entropy={_window_bits(q['entropy_bits'])}; deficit={_window_bits(q['entropy_deficit_bits'])}"
             )
         if profile["partition"] is not None:
             left = ", ".join(profile["partition"]["left"]["keep"])
@@ -540,17 +687,20 @@ def window_report_lines(result, *, details=False):
                 f"  Correlation contribution ({left} | {right}): {_window_number(profile['partition']['total_correlation_scaled'])} st_R"
             )
             lines.append(
-                f"  Total correlation: {_window_bits(profile['partition']['total_correlation_bits'])}"
+                f"  Total correlation (mutual information): {_window_bits(profile['partition']['total_correlation_bits'])}"
             )
         if details:
-            lines.append(f"  State identity: {profile['state_digest']}")
+            if diagnostics.get("repair_applied"):
+                lines.append(f"  Original state identity: {profile['state_digest']}")
+                lines.append(
+                    f"  Derived state identity: {diagnostics['derived_digest']}"
+                )
+            else:
+                lines.append(f"  State identity: {profile['state_digest']}")
     lines.append(f"Scale source: {ref['source']}")
-    lines.append(
-        "For each subsystem A, C = [log2(d_A) - S(rho_A)] / g_R. Entropies are in bits."
-    )
     if details:
         lines.append(
-            "Entropies use binary64 logarithms. Values below 1e-12 in magnitude display as ~0. JSON and CSV retain the original values."
+            "Entropies use binary64 logarithms. Only values strictly between -1e-12 and zero are shown as ~0. JSON and CSV retain the original values."
         )
     elif any("~0 " in line for line in lines):
         lines.append("Values displayed as ~0 have magnitude below 1e-12.")
@@ -567,6 +717,10 @@ def export_window_files(result, *, csv_path=None, plot_path=None, overwrite=Fals
 
     if csv_path is not None and plot_path is not None:
         validate_output_paths((), (csv_path, plot_path))
+    if result.get("kind") == "reference_analysis":
+        from .reference_exports import export_reference_series
+
+        return export_reference_series(result, csv_path, plot_path, overwrite)
     if result.get("kind") == "pvm_windows":
         from .pvm_render import export_pvm
 
@@ -629,6 +783,27 @@ def export_window_files(result, *, csv_path=None, plot_path=None, overwrite=Fals
     fig, ax = figure
     calibration = rf"$\mathrm{{st}}_R$, $\Gamma_R={result['reference']['gamma_exact']}$"
     profiles = result["profiles"]
+    note = _profile_note(result)
+    suffix = f"\n{note}" if note else ""
+    if not rows:
+        ax.set_axis_off()
+        reason = result["execution"].get("reason") or "no resolved profiles"
+        message = (
+            "Resource limit reached"
+            if reason == "resource_limited"
+            else reason.replace("_", " ")
+        )
+        ax.text(
+            0.5,
+            0.5,
+            f"No profile values available\n{note or message}",
+            ha="center",
+            va="center",
+            transform=ax.transAxes,
+        )
+        save_window_figure(fig, plot_path, overwrite)
+        return
+    display = _window_labels(result)
     groups = {}
     for p in profiles:
         program, sep, step = p["id"].rpartition(":")
@@ -655,12 +830,12 @@ def export_window_files(result, *, csv_path=None, plot_path=None, overwrite=Fals
                     marker="o",
                     markersize=4,
                     linestyle="--" if kind == "partition_correlation" else "-",
-                    label=f"subsystem: {label}"
-                    if kind == "subsystem" and label == "global"
-                    else label,
+                    label=display[kind, label],
                 )
                 legend_series.setdefault((kind, label), artist)
-            panel.set_title(program, loc="left", fontsize=10, parse_math=False)
+            panel.set_title(
+                fill(program, 55), loc="left", fontsize=10, parse_math=False
+            )
             panel.set_axisbelow(True)
             panel.grid(axis="y", color="0.9", linewidth=0.7)
         if legend_series:
@@ -677,7 +852,7 @@ def export_window_files(result, *, csv_path=None, plot_path=None, overwrite=Fals
                 label.set_parse_math(False)
         panels[-1, 0].set_xlabel("Preparation step")
         fig.supylabel(f"State-side RCC contribution ({calibration})")
-        fig.suptitle("Complexity through the preparation", fontweight="bold")
+        fig.suptitle("Subsystem RCC during preparation" + suffix, fontweight="bold")
     else:
         colors = {
             "global": "#233858",
@@ -689,13 +864,28 @@ def export_window_files(result, *, csv_path=None, plot_path=None, overwrite=Fals
             [r["reading_st_R"] for r in rows],
             color=[colors[r["kind"]] for r in rows],
         )
-        ax.set_yticks(range(len(rows)), [f"{r['state']} / {r['window']}" for r in rows])
+        labels = []
+        for i, row in enumerate(rows):
+            name = display[row["kind"], row["window"]]
+            labels.append(fill(f"{row['state']} / {name}", 28))
+            if row["reading_st_R"] == 0:
+                ax.plot(
+                    0, i, "o", color=colors[row["kind"]], markersize=4, clip_on=False
+                )
+                ax.annotate(
+                    "0", (0, i), xytext=(6, 0), textcoords="offset points", va="center"
+                )
+        lines = sum(label.count("\n") + 1 for label in labels)
+        fig.set_figheight(max(3, 1 + 0.3 * lines))
+        ax.set_yticks(range(len(rows)), labels)
         for label in ax.get_yticklabels():
             label.set_parse_math(False)
         ax.invert_yaxis()
         ax.set_xlabel(f"State-side RCC contribution ({calibration})")
         ax.set_title(
-            "Complexity profiles across subsystems", loc="left", fontweight="bold"
+            "Complexity profiles across subsystems" + suffix,
+            loc="left",
+            fontweight="bold",
         )
         ax.set_axisbelow(True)
         ax.grid(axis="x", color="0.9", linewidth=0.7)
@@ -721,10 +911,27 @@ def window_figure(result, plot_path, row_count):
     if row_count > 128:
         result["execution"] = {"state": "partial", "reason": "optional_plot_row_limit"}
         return
-    fig = Figure(figsize=(8, max(3, 0.3 * row_count + 1)), layout="constrained")
+    fig = Figure(figsize=(7.6, max(3, 0.3 * row_count + 1)), layout="constrained")
     FigureCanvasAgg(fig)
     ax = fig.subplots()
     return fig, ax
+
+
+# Matplotlib stores glyph outlines in FreeType units (64 per point).
+# Some SVG readers lose the scale on a path referenced through <use>.
+# Match only the backend's coordinate-only glyph paths, leaving arcs,
+# other transforms, embedded text and the rest of the document intact.
+_GLYPH_PATH = re.compile(
+    rb'(<path id="[^"\n]+" d=")([MLQCZz0-9.,+\s-]+)" transform="scale\(0\.015625\)"(?=\s*/>)'
+)
+_COORDINATE = re.compile(rb"[-+]?(?:\d+\.?\d*|\.\d+)")
+
+
+def _inline_glyph_scale(match):
+    def scaled(number):
+        return str(float(number[0]) / 64).encode("ascii")
+
+    return match[1] + _COORDINATE.sub(scaled, match[2]) + b'"'
 
 
 def save_window_figure(fig, plot_path, overwrite):
@@ -736,6 +943,11 @@ def save_window_figure(fig, plot_path, overwrite):
     os.close(fd)
     try:
         fig.savefig(temporary)
+        if destination.suffix.lower() == ".svg":
+            svg = Path(temporary)
+            data, count = _GLYPH_PATH.subn(_inline_glyph_scale, svg.read_bytes())
+            if count:
+                svg.write_bytes(data)
         if overwrite:
             os.replace(temporary, destination)
         else:

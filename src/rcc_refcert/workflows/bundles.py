@@ -12,6 +12,7 @@ from fractions import Fraction
 from pathlib import Path
 
 from .._version import __version__
+from ..bounds.task_observations import REQUEST as TASK_REQUEST
 from ..bundle_storage import (
     FORMAT,
     MAX_ARCHIVE_BYTES,
@@ -24,13 +25,15 @@ from ..bundle_storage import (
 )
 from ..limits import ResourceLimitError
 from .api import (
+    _analyze_cost,
     _point,
-    analyze_cost,
     compose_interval,
     normalize_cost_request,
     producer,
 )
 from .core import (
+    MAX_JSON_BYTES,
+    TASK_REQUEST_BYTES,
     InputError,
     WorkflowLimits,
     canonical_bytes,
@@ -69,9 +72,10 @@ def _manifest(path):
         ) as exc:
             raise BundleFormatError("invalid archive bytes") from exc
     if (
-        result.get("format") != FORMAT
+        not isinstance(result, dict)
+        or result.get("format") != FORMAT
         or type(result.get("schema_version")) is not int
-        or result["schema_version"] not in (1, 2, 3, 4, 5)
+        or result["schema_version"] not in (1, 2, 3, 4, 5, 6)
     ):
         raise BundleFormatError("unsupported analysis-bundle schema")
     return result
@@ -94,6 +98,7 @@ def _read_workflow(path, *, version=2):
             "request_digest",
             "manifest_sha256",
         },
+        optional={"index"} if version == 6 else set(),
         name="workflow manifest",
     )
     if manifest["schema_version"] != version:
@@ -133,9 +138,26 @@ def _read_workflow(path, *, version=2):
                     )
                 if info.filename == "manifest.json":
                     continue
-                if info.file_size > 32 * 1024 * 1024:
+                large_request = (
+                    version == 6
+                    and manifest["kind"] == TASK_REQUEST
+                    and info.filename == "request.json"
+                )
+                member_limit = TASK_REQUEST_BYTES if large_request else MAX_JSON_BYTES
+                if info.file_size > member_limit:
                     raise BundleFormatError("workflow JSON member byte budget exceeded")
-                data = _read_member(archive, info, info.file_size)
+                try:
+                    data = _read_member(archive, info, info.file_size)
+                except (
+                    zipfile.BadZipFile,
+                    zlib.error,
+                    EOFError,
+                    RuntimeError,
+                    OverflowError,
+                ) as exc:
+                    raise BundleFormatError(
+                        f"invalid archive member: {info.filename}"
+                    ) from exc
                 descriptor = keys(
                     manifest["members"][info.filename],
                     {"sha256", "bytes"},
@@ -146,7 +168,11 @@ def _read_workflow(path, *, version=2):
                     or descriptor["sha256"] != hashlib.sha256(data).hexdigest()
                 ):
                     raise BundleFormatError("workflow member digest or size mismatch")
-                payloads[info.filename] = read_json(data, document=True)
+                payloads[info.filename] = read_json(
+                    data, document=True, task_counts=large_request
+                )
+    if version == 6:
+        return manifest, payloads["request.json"], payloads["history.json"]
     if version in (3, 4, 5):
         request = payloads["request.json"]
         if (
@@ -525,8 +551,34 @@ def check_workflow_history(history, *, limits=None):
                 )
 
 
-def save_workflow_bundle(path, request, result, *, overwrite=False):
-    """Save original and effective inputs with immutable author-side history."""
+def save_workflow_bundle(
+    path, request, result, *, overwrite=False, defs_dir=None, base_dir=None, limits=None
+):
+    """Save the request and its result so a recipient can repeat the calculation.
+
+    For task counts, definitions loaded from files are stored with the request.
+    If a state series needed higher resource limits, pass those limits when saving it.
+    """
+    from .research_bundles import REFERENCE_REQUEST, TASK_REQUEST, save_research_bundle
+
+    if isinstance(request, dict) and request.get("schema") == TASK_REQUEST:
+        from .cli import validate_output_paths
+        from .task_definitions import prepare_task_request
+
+        sources = []
+        request = prepare_task_request(
+            request, defs_dir=defs_dir, base_dir=base_dir, _sources=sources
+        )
+        validate_output_paths(sources, [Path(path)])
+    elif defs_dir is not None or base_dir is not None:
+        raise InputError("definition paths require a task-observation request")
+    if isinstance(request, dict) and request.get("schema") in (
+        REFERENCE_REQUEST,
+        TASK_REQUEST,
+    ):
+        return save_research_bundle(
+            path, request, result, overwrite=overwrite, limits=limits
+        )
     if isinstance(request, dict) and request.get("schema") in (
         "rcc-refcert.pvm-windows",
         "rcc-refcert.finite-study",
@@ -537,6 +589,33 @@ def save_workflow_bundle(path, request, result, *, overwrite=False):
     )
     limits = WorkflowLimits.from_value(effective.get("limits"))
     check_workflow_history(result, limits=limits)
+    window = result if result["kind"] == "window_analysis" else result.get("windows")
+    if isinstance(window, dict) and window.get("kind") == "window_analysis":
+        from .windows import _analyze_windows, diagonal_readings_match
+
+        diagonal_ids = set()
+        current = _analyze_windows(
+            window["effective_request"], limits=limits, diagonal_ids=diagonal_ids
+        )
+        if not diagonal_readings_match(window, current, diagonal_ids):
+            raise InputError(
+                "history: diagonal window result differs from recalculation"
+            )
+        revision = window.get("diagonal_calculator_revision", 10)
+        if diagonal_ids and revision != current["diagonal_calculator_revision"]:
+            # A missing revision names the original window arithmetic.
+            try:
+                recorded = _analyze_windows(
+                    window["effective_request"], limits=limits, revision=revision
+                )
+            except (ValueError, ArithmeticError) as exc:
+                raise InputError(
+                    "history: cannot replay recorded window revision"
+                ) from exc
+            if not diagonal_readings_match(window, recorded, diagonal_ids):
+                raise InputError(
+                    "history: diagonal readings disagree with recorded revision"
+                )
     if digest(request) != digest(result["original_request"]):
         raise InputError(
             "save: supplied request differs from the analyzed original request"
@@ -558,14 +637,24 @@ def save_workflow_bundle(path, request, result, *, overwrite=False):
 
 
 def _write_json_bundle(
-    path, request_data, result, *, version, kind, request_digest, author, overwrite
+    path,
+    request_data,
+    result,
+    *,
+    version,
+    kind,
+    request_digest,
+    author,
+    overwrite,
+    index=None,
 ):
+    task_counts = version == 6 and kind == TASK_REQUEST
     members = {
-        "request.json": canonical_bytes(request_data, document=True),
+        "request.json": canonical_bytes(
+            request_data, document=True, task_counts=task_counts
+        ),
         "history.json": canonical_bytes(result, document=True),
     }
-    if any(len(v) > 32 * 1024 * 1024 for v in members.values()):
-        raise BundleFormatError("workflow JSON member byte budget exceeded")
     manifest = {
         "format": FORMAT,
         "schema_version": version,
@@ -577,7 +666,14 @@ def _write_json_bundle(
         },
         "request_digest": request_digest,
     }
+    if index is not None:
+        manifest["index"] = index
     manifest["manifest_sha256"] = digest(manifest)
+    manifest_data = canonical_bytes(manifest)
+    if len(manifest_data) > MAX_MANIFEST_BYTES:
+        raise BundleFormatError("workflow manifest byte budget exceeded")
+    if len(manifest_data) + sum(map(len, members.values())) > MAX_UNCOMPRESSED_BYTES:
+        raise BundleFormatError("workflow uncompressed size budget exceeded")
     destination = Path(path)
     if destination.exists() and not overwrite:
         raise FileExistsError(destination)
@@ -590,7 +686,7 @@ def _write_json_bundle(
             with zipfile.ZipFile(
                 stream, "w", compression=zipfile.ZIP_DEFLATED
             ) as archive:
-                archive.writestr("manifest.json", canonical_bytes(manifest))
+                archive.writestr("manifest.json", manifest_data)
                 for name, data in members.items():
                     archive.writestr(name, data)
             stream.flush()
@@ -657,6 +753,10 @@ def _scientific_result(result):
             "diagnostics",
         )
     }
+    # Older cost bundles embed a window result whose R-structon unit was implicit.
+    windows = selected["windows"]
+    if isinstance(windows, dict) and windows.get("kind") == "window_analysis":
+        selected["windows"] = {"rcc_main_term_unit": "st_R", **windows}
     # History validation checks each digest against its own effective request.
     # Recipient resource limits are part of that identity.
     if selected["epsilon_scan"]:
@@ -675,6 +775,7 @@ def _scientific_result(result):
                     "run_id",
                     "producer",
                     "source_revision",
+                    "diagonal_calculator_revision",
                     "artifact_role",
                     "original_request",
                     "effective_request",
@@ -697,7 +798,11 @@ def verify_workflow_bundle(path, *, limits=None, tol=None):
         )
     recorded = WorkflowLimits.from_value(request["effective"].get("limits"))
     limits = recorded.restricted_by(limits)
-    if manifest["kind"] == "cost_analysis":
+    from .windows import _analyze_windows, _close, diagonal_readings_match
+
+    diagonal_ids = set()
+    nested = manifest["kind"] == "cost_analysis"
+    if nested:
         # New cost records retain the certificate choice. Older bundles replay
         # the verified, fully expanded certificate saved by their producer.
         saved_certificate = history.get("gain_selection", {}).get("source") in (
@@ -707,24 +812,27 @@ def verify_workflow_bundle(path, *, limits=None, tol=None):
         source_request = (
             request["effective"] if saved_certificate else request["original"]
         )
-        fresh = analyze_cost(source_request, limits=limits)
+        fresh = _analyze_cost(source_request, limits=limits, diagonal_ids=diagonal_ids)
         if saved_certificate and "gain_selection" in fresh:
             fresh["gain_selection"] = {"source": "saved_certificate", "outcome": "pass"}
     else:
-        from .windows import analyze_windows
-
-        fresh = analyze_windows(request["effective"], limits=limits)
+        fresh = _analyze_windows(
+            request["effective"], limits=limits, diagonal_ids=diagonal_ids
+        )
     fresh["artifact_role"] = "recipient_revalidation"
     fresh["original_request"] = request["original"]
     complete = (
         fresh["execution"]["state"] == "completed"
         and fresh["decision"] != "numerical_unresolved"
     )
-    old_science, new_science = _scientific_result(history), _scientific_result(fresh)
-    if "gain_selection" in history:
-        old_science["gain_selection"] = history["gain_selection"]
-        new_science["gain_selection"] = fresh.get("gain_selection")
-    from .windows import _close
+
+    def science(result):
+        selected = _scientific_result(result)
+        if "gain_selection" in history:
+            selected["gain_selection"] = result.get("gain_selection")
+        return selected
+
+    old_science, new_science = science(history), science(fresh)
 
     def numerical_view(value):
         if isinstance(value, dict):
@@ -748,6 +856,43 @@ def verify_workflow_bundle(path, *, limits=None, tol=None):
         return value
 
     matches = _close(numerical_view(old_science), numerical_view(new_science))
+    comparison = {}
+    old_window = history.get("windows") if nested else history
+    new_window = fresh.get("windows") if nested else fresh
+    if all(
+        isinstance(w, dict) and w.get("kind") == "window_analysis"
+        for w in (old_window, new_window)
+    ):
+        revision = old_window.get("diagonal_calculator_revision", 10)
+        current = new_window["diagonal_calculator_revision"]
+        matches = matches and diagonal_readings_match(
+            old_window, new_window, diagonal_ids
+        )
+        if revision != current:
+            comparison = {
+                "calculator_revision": revision,
+                "current_calculator_revision": current,
+                "current_result_matches_archive": matches if complete else None,
+            }
+            # Older windows have no revision field. Replay their original
+            # arithmetic without replacing the recipient's corrected result.
+            try:
+                previous = _analyze_windows(
+                    new_window["effective_request"], limits=limits, revision=revision
+                )
+            except (ValueError, ArithmeticError):
+                matches = False
+            else:
+                # Keep the independent cost replay in the comparison.
+                new_science = science(
+                    {**fresh, "windows": previous} if nested else previous
+                )
+                matches = _close(
+                    numerical_view(old_science), numerical_view(new_science)
+                )
+                matches = matches and diagonal_readings_match(
+                    old_window, previous, diagonal_ids
+                )
     if not complete and not matches:
         matches = None
     same_version = history["producer"]["version"] == __version__
@@ -767,6 +912,7 @@ def verify_workflow_bundle(path, *, limits=None, tol=None):
             "evidence": fresh["evidence"],
         },
         "historical_results_supported": matches,
+        **comparison,
         "same_version_replay": {
             "status": "different_producer_version"
             if not same_version

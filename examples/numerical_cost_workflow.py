@@ -1,4 +1,4 @@
-"""Analyze and share candidates for a complete two-action quantum model."""
+"""Compare the cost and final-state error of two programs for a single qubit."""
 
 from __future__ import annotations
 

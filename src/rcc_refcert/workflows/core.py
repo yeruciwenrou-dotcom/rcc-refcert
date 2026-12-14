@@ -10,6 +10,7 @@ from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 
 from ..bounds.scalar import BudgetError, InputError, UnsupportedContract, require_int
+from ..bundle_storage import MAX_UNCOMPRESSED_BYTES
 from ..limits import ComputationLimits, ResourceLimitError
 
 # A task/object and a compound record have different storage responsibilities.
@@ -17,6 +18,8 @@ from ..limits import ComputationLimits, ResourceLimitError
 MAX_INPUT_JSON_NODES = 200_000
 MAX_DOCUMENT_JSON_NODES = 2_000_000
 MAX_JSON_BYTES = 32 * 1024 * 1024
+MAX_JSON_TEXT = 16 * 1024 * 1024
+TASK_REQUEST_BYTES = MAX_UNCOMPRESSED_BYTES
 
 
 @dataclass(frozen=True)
@@ -183,7 +186,7 @@ def check_fraction(value, name, limits):
 def json_value(value, *, document=False, _depth=0, _budget=None, _copy=True):
     """Copy data-only public values with bounds before hashing or serialization."""
     if _budget is None:
-        _budget = [0, 0]
+        _budget = [0, 0, MAX_JSON_TEXT]
     _budget[0] += 1
     node_limit = MAX_DOCUMENT_JSON_NODES if document else MAX_INPUT_JSON_NODES
     if _depth > 40 or _budget[0] > node_limit:
@@ -204,7 +207,7 @@ def json_value(value, *, document=False, _depth=0, _budget=None, _copy=True):
         return value
     if isinstance(value, str):
         _budget[1] += len(value)
-        if _budget[1] > 16 * 1024 * 1024:
+        if _budget[1] > _budget[2]:
             raise BudgetError("workflow JSON text budget exceeded")
         return value
     if isinstance(value, (list, tuple)):
@@ -252,11 +255,18 @@ def json_value(value, *, document=False, _depth=0, _budget=None, _copy=True):
     raise InputError("workflow JSON: unsupported value type")
 
 
-def canonical_bytes(value, *, document=False):
+def check_task_json(value):
+    """Check the structure of an expanded task request without copying its histograms."""
+    json_value(value, document=True, _copy=False, _budget=[0, 0, TASK_REQUEST_BYTES])
+
+
+def canonical_bytes(value, *, document=False, task_counts=False):
     try:
         # Check aggregate capacity before cloning or constructing encoded bytes.
-        json_value(value, document=document, _copy=False)
-        normalized = json_value(value, document=document)
+        byte_limit = TASK_REQUEST_BYTES if task_counts else MAX_JSON_BYTES
+        text_limit = TASK_REQUEST_BYTES if task_counts else MAX_JSON_TEXT
+        json_value(value, document=document, _copy=False, _budget=[0, 0, text_limit])
+        normalized = json_value(value, document=document, _budget=[0, 0, text_limit])
         encoder = json.JSONEncoder(
             sort_keys=True,
             separators=(",", ":"),
@@ -266,30 +276,34 @@ def canonical_bytes(value, *, document=False):
         data = bytearray()
         for piece in encoder.iterencode(normalized):
             encoded = piece.encode("utf-8")
-            if len(data) + len(encoded) > MAX_JSON_BYTES:
-                raise BudgetError("workflow JSON exceeds the 32 MiB byte budget")
+            if len(data) + len(encoded) > byte_limit:
+                raise BudgetError(f"workflow JSON exceeds its {byte_limit}-byte budget")
             data.extend(encoded)
         return bytes(data)
     except (UnicodeError, RecursionError) as exc:
         raise InputError("workflow data must be bounded valid UTF-8 JSON") from exc
 
 
-def read_json(data, *, document=False):
+def read_json(data, *, document=False, task_counts=False):
     """Read workflow data with the same capacity contract as its writer."""
     from ..bundle_storage import _pairs_unique
 
-    if len(data) > MAX_JSON_BYTES:
-        raise BudgetError("workflow JSON exceeds the 32 MiB byte budget")
+    byte_limit = TASK_REQUEST_BYTES if task_counts else MAX_JSON_BYTES
+    text_limit = TASK_REQUEST_BYTES if task_counts else MAX_JSON_TEXT
+    if len(data) > byte_limit:
+        raise BudgetError(f"workflow JSON exceeds its {byte_limit}-byte budget")
     try:
         value = json.loads(data, object_pairs_hook=_pairs_unique)
-        json_value(value, document=document, _copy=False)
+        json_value(value, document=document, _copy=False, _budget=[0, 0, text_limit])
     except (UnicodeError, RecursionError) as exc:
         raise InputError("workflow data must be bounded valid UTF-8 JSON") from exc
     return value
 
 
-def digest(value):
-    return hashlib.sha256(canonical_bytes(value)).hexdigest()
+def digest(value, *, document=False, task_counts=False):
+    return hashlib.sha256(
+        canonical_bytes(value, document=document, task_counts=task_counts)
+    ).hexdigest()
 
 
 def layout(dims, labels, *, limits=None):

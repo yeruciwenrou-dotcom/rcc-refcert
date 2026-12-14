@@ -18,7 +18,7 @@ terminal-state evidence.
 ## First calculation
 
 Use your installed interpreter or the one from the [source quickstart](../README.md#install-from-source).
-The [installation example](../README.md#install-from-pypi) covers Windows PowerShell 5.1.
+For Windows PowerShell 5.1 redirection, see the [target-spectra quickstart](../README.md#target-spectra-projector-counts-and-finite-sample-windows).
 `--output` writes the report directly in UTF-8.
 
 ```bash
@@ -87,7 +87,8 @@ Supply exactly the declared number of eigenvalues, including zeros; the
 spectrum must be nonnegative and sum to one exactly. No normalization or
 uncertified matrix eigensolver is silently inserted.
 
-For decreasing eigenvalues and cumulative sums $S_k$, the normalized
+For a uniform reference of dimension $d_R$, trace-distance tolerance $\epsilon$,
+and decreasing target eigenvalues with cumulative sums $S_k$, the normalized
 trace-distance smoothing problem has cap
 
 $$
@@ -107,7 +108,10 @@ trace-distance smoothing. The
 relates this one-shot value to the state-side RCC leading term and the
 all-path preparation-cost guarantee.
 
-Let $g=\log_2\Gamma$, $\beta=\gamma+\log_2 C_U$ with $C_U\ge1$, and
+With $\Gamma_R$ distinct physical atomic action classes (bandwidth
+$g=\log_2\Gamma_R$), exact-transcription constants $a\ge 0$ and $\gamma\ge 0$
+(`gamma_bits`), reference-domination upper constant $C_U\ge 1$, overhead
+$\beta=\gamma+\log_2 C_U$, and cost $L$ in atomic slots, let
 
 $$
 \Phi(L)=gL+a\log_2\max\lbrace 1,L\rbrace.
@@ -138,8 +142,8 @@ python -m rcc_refcert bound template protocol > protocol-input.json
 python -m rcc_refcert bound prepare-protocol protocol-input.json > frozen-protocol.json
 ```
 
-The protocol binds the task, witness ID, projector rank, fixed sample size and
-statistical failure budget. Preserve its full digest with the dataset. The
+The protocol binds the task, witness ID, projector rank $k$, fixed sample size
+$N$, and statistical failure budget $\delta$. Preserve its full digest with the dataset. The
 calculator supports a predeclared projector, independent and identically
 distributed sampling with a fixed sample size, ideal readout and no leakage.
 Keep the projector definition and dated acquisition records with the data.
@@ -184,9 +188,9 @@ python -m rcc_refcert bound counts effect.json --bundle effect.rccbundle
 python -m rcc_refcert bundle verify effect.rccbundle
 ```
 
-The example accepts basis state 0 and pools the other three outcomes into `no`. Of 1,000 shots on each preparation, 550 target shots and 250 reference shots give `yes`. One-sided Hoeffding endpoints with failure budget 1/40 per arm give a target response above 0.50705 and a reference response below 0.29295, jointly with at least 95% coverage. At generation tolerance 0.1 the direct route certifies at least 0.47457747 bits. In the eight-output model below this gives at least 0.15819249 atomic slots, or **at least one slot** for integer costs. The hypothesis-testing route at η = 1/2 certifies 0.44936061 bits on those same two events. The stronger valid route determines the reported bound.
+The example accepts basis state 0 and pools the other three outcomes into `no`. Of 1,000 shots on each preparation, 550 target shots and 250 reference shots give `yes`. One-sided Hoeffding endpoints with failure budget 1/40 per arm give a target response above 0.50705 and a reference response below 0.29295, jointly with at least 95% coverage. At generation tolerance 0.1 the direct route certifies at least 0.47457747 bits. In the eight-output model below this gives at least 0.15819249 atomic slots, or **at least one slot** for integer costs. The hypothesis-testing route at parameter $\eta = 1/2$ (requiring target acceptance at least $1-\eta$) certifies 0.44936061 bits on those same two events. The stronger valid route determines the reported bound.
 
-On the declared ideal support, $\sigma_R=I/d_R$ gives $p_\rho\leq d_R b_U$ for the same effect. A target lower endpoint above this ceiling signals inconsistent inputs. This check also applies to state-only analyses with a declared support. For a known exact reference response $b$, applying the inequality to the complementary effect gives $p_\rho\geq 1-d_R(1-b)$, which constrains the alternatives used for planning.
+On the declared ideal support, $\sigma_R=I/d_R$ implies $p_\rho\leq d_R b_U$ for any state $\rho$ with ideal effect acceptance $p_\rho$ and reference upper bound $b_U$. A target lower endpoint above this ceiling signals inconsistent inputs. This check also applies to state-only analyses with a declared support. For a known exact reference response $b$, applying the inequality to the complementary effect gives $p_\rho\geq 1-d_R(1-b)$, which constrains the alternatives used for planning.
 
 To use your own data, freeze the settings before collecting either batch:
 
@@ -211,7 +215,27 @@ physical readout definition, sampling dates and model premises with the study.
   `python -m rcc_refcert bound counts effect-low.json --bundle effect-low.rccbundle`.
   At this tolerance the contrast gives a zero lower bound, and the target
   acceptance falls below the hypothesis test's threshold.
-- For a **known reference response**, set `protocol.reference` to `{"kind":"exact","state_id":"uniform-C4","response":"1/4","source":"rank-one projector evaluated on I/4"}` and remove `data.reference`. A deterministic upper bound uses `upper_bound` with its supporting source. The target batch keeps its acquisition identity. A sampled reference with zero hits still contributes its statistical upper endpoint. A deterministic zero response on a full-rank uniform reference forces a zero effect on that support. With ideal readout, a single target hit then gives a support conflict. With a calibrated false-positive rate, observed hits can occur even when the ideal effect is zero. The calculation checks whether the calibrated target interval admits zero.
+- For a **known reference response**, remove `data.reference` and set `protocol.reference` to the following object.
+
+  ```json
+  {
+    "kind": "exact",
+    "state_id": "uniform-C4",
+    "response": "1/4",
+    "source": "rank-one projector evaluated on I/4"
+  }
+  ```
+
+  A deterministic upper bound uses `upper_bound` with its supporting source.
+  The target batch keeps its acquisition identity. A sampled reference with
+  zero hits still contributes its statistical upper endpoint.
+
+  A deterministic zero response on a full-rank uniform reference forces a
+  zero effect on that support. With ideal readout, a single target hit then
+  gives a support conflict. With a calibrated false-positive rate, observed
+  hits can occur even when the ideal effect is zero. The calculation checks
+  whether the calibrated target interval admits zero.
+
 - To compute **state-side information alone**, omit `task`. A declared task missing one of RCon, TC or RA retains the information and lists the missing process premise. A smoothing radius can cover several smaller generation tolerances. Changing the task tolerance produces a new derivation from the original sampling events.
 
 In Python, pass the same request to `rcc_refcert.bounds.bound_from_counts`. `prepare_effect_protocol` freezes a declaration, and `hoeffding_lower`, `hoeffding_upper` and `fixed_effect_information` expose the conservative scalar operations. Use `rcc_refcert.workflows.save_effect_bundle(path, request, result)` to share a Python calculation. The installed input schema is `bounds/data/fixed_effect_counts.schema.json`. The JSON result includes the exact endpoints, sampling ledger, each route's eligibility, the model qualifications in the input snapshot and the selected cost bound. [Bundle format and verification](ANALYSIS_BUNDLES.md#fixed-effect-counts)
@@ -235,10 +259,12 @@ Use `protocol.target.method` to choose `clopper_pearson` or `hoeffding` before a
 For a **preparation-cost goal**, supply your qualified `task`, match the target and reference IDs in the protocol, and set `goal` to e.g. `{"cost_above_slots":"0"}`. The planner uses the same smoothing radius, reference upper response and cost inversion as the counts report. A known ideal reference response or upper bound needs its source. For a sampled reference, use its original frozen arm and attach its bound raw batch as `reference_data`. The target sample is then a new, fixed-size IID acquisition conditional on the prior reference data. The output retains that reference event and its share of the joint failure budget.
 
 For example, plan a measurement that rules out a zero-slot preparation in
-the fixed eight-output model. The design assumes a target hit rate of 0.9,
-a rank-one measurement on $I/4$, and 90% design power.
+the fixed eight-output model. For `mixed-cycle-0` the assumed target response
+is $11/20$ and the rank-one event has reference probability $1/4$ on $I/4$.
+The design calls for at least 90% power.
 
 ```python
+import json
 from rcc_refcert import plan_counts
 from rcc_refcert.bounds import load_template
 
@@ -246,15 +272,20 @@ design = load_template("sample-plan")
 design["task"] = load_template("counts")["task"]
 design["protocol"]["target"]["state_id"] = design["task"]["target"]["id"]
 design["goal"] = {"cost_above_slots": "0"}
+design["expected_response"] = "11/20"
 plan = plan_counts(design)
-print(plan["samples"], plan["minimum_hits"])  # 8 trials, at least 6 hits
+print(plan["samples"], plan["minimum_hits"])  # 53 trials, at least 25 hits
+with open("cost-counts.json", "x", encoding="utf-8") as output:
+    json.dump(plan["counts_request"], output, indent=2)
 ```
 
-Use `plan["counts_request"]` for the acquisition. Eight trials were fixed in
-advance. Six or more hits certify at least one atomic slot at 95% coverage
-under this declared model and protocol.
+At $11/20$, the probability of reaching 25 hits in 53 trials is 90.012%.
+With only eight trials the threshold would be six hits and the power just
+22.013%. The one-sided confidence procedure gives at least 95% coverage
+under the declared protocol. With 25 or more hits in the planned 53 trials,
+the resulting lower bound is at least one atomic slot.
 
-In a `max_samples` search, the planner writes `planned-counts.json` when it
+In the command-line `max_samples` search above, the planner writes `planned-counts.json` when it
 finds a design with the requested power. Choose an unused output name. If the
 search reaches its limit first, the report gives the largest sample size
 checked and leaves the counts request empty. You can increase the limit or
@@ -265,23 +296,23 @@ With a prespecified `fixed_samples` budget, a result marked
 the power it actually achieves.
 
 After collecting the planned target batch, enter both counts and their
-origin in `planned-counts.json`. For a second acquisition, choose new request
+origin in `cost-counts.json` for the cost example. For a second acquisition, choose new request
 and bundle names. The design power refers to the assumed response. The
 following commands calculate and verify the certificate for the observed counts:
 
 ```bash
-python -m rcc_refcert bound counts planned-counts.json --bundle planned-study.rccbundle
-python -m rcc_refcert bundle verify planned-study.rccbundle
+python -m rcc_refcert bound counts cost-counts.json --bundle cost-study.rccbundle
+python -m rcc_refcert bundle verify cost-study.rccbundle
 ```
 
 For an immediate **25-shot example**, generate a completed synthetic request with `bound template binomial-counts` and analyze it with `bound counts`. With 14 acceptances, known reference 1/4 and radius 0.1, the one-sided 95% Clopper–Pearson lower endpoint exceeds 0.3786. This certifies one integer slot in the eight-output model. The same observations under a prespecified Hoeffding analysis give zero slots. Choose the endpoint method during design. Both methods bind to their own frozen acquisition identities.
 
 ### Calibrate a known binary readout
 
-For ideal acceptance probability $p$, a known false-positive rate $f$ and false-negative rate $h$ give observed acceptance $y=f+(1-f-h)p$. Supply the known rates and their evidence in the shared measurement description before freezing the protocol:
+For ideal acceptance probability $p$, a known false-positive rate $f$ and false-negative rate $h$ give observed acceptance $y=f+(1-f-h)p$. Before freezing the protocol, set `effect.calibration` in the shared measurement description to the following object.
 
 ```json
-"calibration": {
+{
   "kind": "known_binary",
   "false_positive": "1/10",
   "false_negative": "1/5",
@@ -289,7 +320,7 @@ For ideal acceptance probability $p$, a known false-positive rate $f$ and false-
 }
 ```
 
-Raw counts describe the observed readout. Each arm's response refers to the ideal binary effect. A sampled arm uses the one-sided observed interval appropriate to its role and the sign of the slope. The calculator intersects its inverse image with $[0,1]$. A constant readout can leave the full interval feasible. An empty intersection gives a readout conflict and no process cost. A deterministic reference response already refers to the ideal effect. With a negative slope the planning report counts the observed **reject** label as favourable evidence. The record retains the observed endpoint, its direction, and the inferred ideal interval. A matrix inferred with finite calibration uncertainty requires a different feasible-set calculation.
+Raw counts describe the observed readout. Each arm's response refers to the ideal binary effect. A sampled arm uses the one-sided observed interval appropriate to its role and the sign of the slope. The calculator intersects its inverse image with $[0,1]$. A constant readout can leave the full interval feasible. An empty intersection gives a readout conflict and no process cost. A deterministic reference response already refers to the ideal effect. With a negative slope ($1-f-h \lt 0$), the planning report counts the observed **reject** label as favorable evidence. The record retains the observed endpoint, its direction, and the inferred ideal interval. When the binary readout matrix itself is estimated from finite calibration probes rather than known exactly, use the [finite-sample binary calibration workflow](REPLAY_RESEARCH_INPUTS.md#propagate-finite-binary-readout-calibration) (`bound template calibrated`, `finite_binary_cp_v1`).
 
 **Arithmetic and scale.** Clopper–Pearson encloses each endpoint on a grid
 of spacing $2^{-48}$ using integer binomial-tail comparisons. Each sampled
@@ -399,7 +430,10 @@ shape, dtype and entry changes remain distinguishable. Supported array types
 are NumPy booleans, integers through 64 bits, floats through 64 bits and
 complex numbers through 128 bits. Earlier declarations without a format field
 remain readable; their hashes describe the earlier value-list snapshots.
-Replay continues to require the recorded producer version.
+For standalone records, `bound replay` can reproduce calculations from
+supported earlier public releases. Only the producer version stamp may
+differ. A schema-1 certificate bundle checks `same_version_replay` separately
+and requires the original producer version for that check.
 
 Only a passing report's propagated `constant` is used. Its exact binary value
 is preserved as a rational number, with the nonnegative-overhead convention
@@ -426,8 +460,12 @@ the protocol and dataset remain unchanged.
 
 The input budgets include 4096 eigenvalues, a 65536-bit aggregate denominator
 estimate before spectrum arithmetic, 8192-bit rational inputs, bounded exact
-decimal exponents, 32 levels of JSON nesting, and a 2 MB CLI input. Counts
-are limited to $10^{12}$ samples. Scalar strings allow 512 characters for decimal notation and 5000
+decimal exponents, 32 levels of JSON nesting, and a 2 MB CLI limit for scalar
+inputs. Expanded task-count requests use the [separate task and archive
+budgets](#replaying-high-cardinality-task-counts).
+The general count limit is $10^{12}$ samples. Exact Clopper–Pearson
+endpoints support up to 4,096 observations per sampled arm.
+Scalar strings allow 512 characters for decimal notation and 5000
 for integer or fraction notation; all forms share the rational bit budget.
 User decimals have an absolute exponent limit of 2048. Serialized result
 decimals have a separate 512-character and absolute exponent limit of 8192,
@@ -447,15 +485,102 @@ matrix preflight. The 1024 output-dimension cap is specific to task binding.
 ## Records, zero results and replay
 
 The spectrum and fixed-projector routes use `rcc-refcert.bound-record`, version 2.
-Target/reference effect counts use `rcc-refcert.fixed-effect-record`, version 1. Each record includes the
+Target/reference effect counts use `rcc-refcert.fixed-effect-record`, version 1.
+Task-level reset, paired, stratified, and finite-calibrated counts use `rcc-refcert.task-observation-result`, versions 1–4. Each scalar record includes the
 model, qualification, path, parameters, calibration, reference treatment,
 flags, exact input snapshot, hash and producer version. The installed JSON
 Schema checks shape; `validate_record` checks cross-field consistency;
-`replay_record` recomputes and compares the entire same-version scalar record.
+`replay_record` recomputes the entire scalar record. For supported public producer releases, it permits only the producer version stamp to differ and names both versions in the cross-release receipt.
 
 A completed zero result exits successfully and explains whether smoothing,
 sampling margin, reference contrast or model overhead exhausted the bound.
-CLI completion exits 0. Invalid
-input, unsupported contracts, exhausted budgets and partial numerical results
-exit 2. Replay mismatch is a rejected input record and exits 2. The existing
-`reproduce` command continues to use exit 1 for reference mismatches.
+CLI completion exits 0, and file-delivery errors exit 1. For scalar bounds
+(spectrum, fixed-projector, and fixed-effect routes), invalid input,
+unsupported contracts, exhausted budgets, partial numerical results, and replay
+mismatches exit 2. For recognized task-count requests and task plans,
+`bound counts` can exit 0 with `analysis_state` set to `partial` (check
+`analysis_state` and `evidence_layer` in the JSON), while exhausted budgets and
+delivery errors exit 1 ([output contract](OUTPUT_CONTRACT.md#terminal-state-bound-records)).
+The `reproduce` command continues to use exit 1 for reference mismatches.
+
+### One paid reset from independent task histograms
+
+The following example compares a target and a reference on a fixed-width
+register, starting from the uniform state, with unital free operations and
+one paid single-qubit pure reset. The output is unconditional, with no free
+pure auxiliary qubits. In this model the reference response can increase by
+at most a factor of two. Supply a joint histogram per task and specify the
+event in terms of named bits.
+
+```python
+from rcc_refcert import bound_from_counts
+from rcc_refcert.workflows import from_task_counts
+
+layout = {"registers": [{"name": "c", "bits_lsb_first": ["a"]}], "axes": ["a"]}
+event = {"axes": ["a"], "accepted": ["1"]}
+observations = from_task_counts(
+    {"T1": {"1": 3, "0": 1}, "T2": {"1": 1, "0": 1}},
+    {"R1": {"0": 3}},
+    bit_mapping=layout,
+    event=event,
+)
+request = {
+    "schema": "rcc-refcert.task-observation-request",
+    "schema_version": 1,
+    "observations": observations,
+    "budget": {
+        "model": "builtin:paid_pure_reset_v1",
+        "max_resets": 1,
+        "width": 1,
+        "target_id": "worked example",
+        "epsilon": "1/20",
+    },
+    "sampling": {
+        "method": "task_geometric_v1",
+        "independent_fixed_tasks": True,
+        "target_risk": "1/6",
+        "reference_risk": "1/8",
+    },
+}
+result = bound_from_counts(request)
+```
+
+This exploratory example returns a target mean of 5/8, giving the two tasks
+equal weight. For the same calculation on a long CSV with columns
+`task_id,arm,bitstring,count`, use `read_task_counts_csv(path, bit_mapping=layout,
+event=event)` from `rcc_refcert.workflows`. A request saved as JSON can be run
+with `rcc-refcert bound counts request.json --details`.
+
+For a preselected event measured with the original bit mapping, set
+`sampling.event_selection_mode` to `prespecified` and `sampling.analysis_role`
+to `acquired_protocol`. Identify the contemporaneous plan in
+`sampling.selection_source`. If the tasks in each arm are independent, the
+geometric endpoints bound each arm's mean expected event frequency even when
+shots within a task are dependent. Each arm uses its own tail risk. For coverage on this acquisition, also set `sampling.analysis_timing` to
+`prospective` or supply `sampling.frozen_method_source` documenting when the
+method and risks were fixed. A retrospective application leaves that coverage unassigned. For one
+paid reset the margin is the target lower endpoint minus the trace-distance
+tolerance and twice the reference upper endpoint. JSON gives the exact fraction.
+
+On the one-qubit register used here, a single pure reset followed by free
+unital operations suffices to prepare any target state. These counts illustrate
+task weighting. To test a budget below the full register width, run the
+[two-qubit example](REPLAY_RESEARCH_INPUTS.md#test-a-reset-budget-and-reuse-its-definitions).
+Its guide explains the target, reference and measurement evidence needed to
+interpret a positive statistical margin as a lower bound on preparation cost.
+
+### Replaying high-cardinality task counts
+
+The sparse task-count reader accepts up to **1,024 measured bits**.
+The width counts positions in one joint outcome. The shot count tells you
+how often the device returned an outcome. The [power planner](#plan-a-fixed-sample-size)
+has a separate limit on the number of trials in a design.
+
+A schema-6 task bundle retains each task's complete histogram, bit order,
+denominator and event hits. The archived `request.json` can be passed directly
+to `rcc-refcert bound counts`. The tested synthetic case has 704 independent
+task histograms with 1,024 distinct 104-bit strings each (720,896 observations).
+The task request is limited to 128 MiB and 2,000,000 JSON nodes, counting both
+keys and values. The complete uncompressed archive is limited to 128 MiB and
+the stored ZIP to 64 MiB. The manifest and result count toward the total.
+Scalar calculation inputs retain the 2 MB limit.

@@ -5,6 +5,7 @@ from __future__ import annotations
 from fractions import Fraction
 
 from .._version import __version__
+from . import task_observations
 from .contracts import (
     COUNT_ORIGIN_LABELS,
     Task,
@@ -154,8 +155,19 @@ def bound_from_spectrum(request: dict) -> dict:
     return _record(task, info.information, info.as_dict(), "spectrum", request)
 
 
-def bound_from_counts(request: dict) -> dict:
-    """Compute a terminal lower-bound record from a frozen measurement protocol and observed counts."""
+def bound_from_counts(request: dict, *, defs_dir=None, base_dir=None) -> dict:
+    """Analyze final-state counts under the supplied protocol.
+
+    Check the returned quantity, evidence layer and analysis state before
+    interpreting a task result as a preparation-cost bound.
+    """
+    if isinstance(request, dict) and request.get("schema") == task_observations.REQUEST:
+        from ..workflows.task_definitions import prepare_task_request
+
+        closed = prepare_task_request(request, defs_dir=defs_dir, base_dir=base_dir)
+        return task_observations.analyze_task_observations(closed)
+    if defs_dir is not None or base_dir is not None:
+        raise InputError("definition paths require a task-observation request")
     if isinstance(request, dict) and request.get("schema") == REQUEST:
         return analyze_effect_counts(request)
     keys(request, {"task", "protocol", "data"}, "counts request")
@@ -170,7 +182,7 @@ def bound_from_counts(request: dict) -> dict:
     )
     if data["protocol_sha256"] != canonical_hash(p):
         raise InputError(
-            "data protocol digest differs or is missing; reuse the protocol frozen before acquisition, not a revised witness or confidence budget"
+            "missing or mismatched protocol digest. Use the witness and confidence budget frozen before acquisition"
         )
     if data["protocol_id"] != p["id"] or data["samples"] != n:
         raise InputError(
@@ -216,10 +228,10 @@ def bound_from_counts(request: dict) -> dict:
 
 ZERO_EXPLANATIONS = {
     "smoothing_saturated": "The declared tolerance already includes the reference state.",
-    "sampling_margin_exhausted": "The occupancy lower endpoint does not exceed the generation tolerance.",
-    "reference_contrast_not_resolved": "The remaining occupancy does not exceed the reference response.",
+    "sampling_margin_exhausted": "The occupancy lower endpoint is at or below the generation tolerance.",
+    "reference_contrast_not_resolved": "The adjusted target lower bound does not exceed the reference bound. These bounds alone establish no positive contrast.",
     "model_overhead_exhausted": "The one-shot input is fully absorbed by the model overhead.",
-    "numerical_resolution_limited": "Only zero is resolved with the current numerical allowance.",
+    "numerical_resolution_limited": "The current numerical precision resolves a lower bound of zero.",
 }
 
 
@@ -239,23 +251,57 @@ def _scale_line(classes, bandwidth):
     )
 
 
-def render_record(result: dict, *, details: bool = False) -> str:
-    """Render one result; short display values were rounded down at construction."""
+def render_record(
+    result: dict,
+    *,
+    details: bool = False,
+    origin=None,
+    request=None,
+    defs_dir=None,
+    base_dir=None,
+) -> str:
+    """Render a result. To include task evidence, supply its request and the original definition paths."""
+    if result.get("schema") == task_observations.RESULT:
+        from .measurement_evidence import report_sources
+
+        if request is not None:
+            from ..workflows.task_definitions import prepare_task_request
+
+            request = prepare_task_request(
+                request, defs_dir=defs_dir, base_dir=base_dir
+            )
+            if canonical_hash(request) != result.get("request_sha256"):
+                raise InputError(
+                    "The request does not match the recorded result (request_sha256). "
+                    "Use the request from the same calculation or verify its analysis bundle."
+                )
+            if request.get("acquisition"):
+                origin = request["acquisition"]["origin"]
+        return task_observations.render_task_observations(
+            result, details=details, origin=origin, sources=report_sources(request)
+        )
     if result.get("schema") == RECORD:
         return render_effect_record(result, details=details)
     c = result["cost"]
     display = result["display"]
     lines = [
-        "RCC quantum circuit complexity lower bound",
+        "RCC lower bound on quantum circuit complexity",
         f"Task: {result['task']['id']} | model: {result['model']['id']}",
-        f"Continuous lower bound: {display['lower_bound_slots']} atomic slots (rounded down)",
+        f"Every preparation reaching the target within tolerance in this model costs at least {display['lower_bound_slots']} atomic slots (rounded down).",
     ]
+    info = result["information"]
     if c["integer_lower_bound_slots"] is not None:
         lines.append(f"Integer-slot lower bound: {c['integer_lower_bound_slots']}")
+    if result["confidence"]:
+        lines.append(
+            "Sampling coverage is at least "
+            + probability_text(result["confidence"]["coverage_at_least_exact"])
+            + "."
+        )
+        lines.append("Data source: " + COUNT_ORIGIN_LABELS[info["data_origin"]])
     lines.append(
         f"One-shot information input: {bit_text(display['information_lower_bits'])} (rounded down)"
     )
-    info = result["information"]
     params = result["parameters"]
     lines.append(
         "One-shot RCC readout >= "
@@ -284,13 +330,6 @@ def render_record(result: dict, *, details: bool = False) -> str:
     lines.append(
         f"Generation tolerance: {result['parameters']['generation_epsilon']} (trace distance)"
     )
-    if result["confidence"]:
-        lines.append(
-            "Sampling coverage is at least "
-            + probability_text(result["confidence"]["coverage_at_least_exact"])
-            + "."
-        )
-        lines.append("Data source: " + COUNT_ORIGIN_LABELS[info["data_origin"]])
     lines.append(f"Calculation: {result['analysis_state']}")
     if c["zero_reason"]:
         lines.append("Zero-bound explanation: " + ZERO_EXPLANATIONS[c["zero_reason"]])
@@ -308,40 +347,48 @@ def render_record(result: dict, *, details: bool = False) -> str:
 
 
 def replay_record(record: dict) -> dict:
-    """Recompute a current-version saved record from its exact input snapshot.
+    """Recompute a saved scalar record from its exact input snapshot.
 
-    Matching confirms reproducibility of this calculator, not the truth of
-    model declarations, measurements or physical preparation claims.
+    A match confirms that the saved inputs reproduce the recorded calculation.
     """
     from .records import validate_record
 
     validate_record(record)
-    if record["schema"] == RECORD:
-        fresh = analyze_effect_counts(record["provenance"]["input_snapshot"])
-        if canonical_hash(fresh) != canonical_hash(record):
-            raise InputError(
-                "saved record differs from a fresh fixed-effect computation"
-            )
-        return {
-            "schema": "rcc-refcert.replay",
-            "schema_version": 3,
-            "matches": True,
-            "input_sha256": record["provenance"]["input_sha256"],
-        }
-    compute = (
-        bound_from_spectrum
-        if record["path"]["name"] == "spectrum"
-        else bound_from_counts
-    )
+    fixed_effect = record["schema"] == RECORD
+    if fixed_effect:
+        compute = analyze_effect_counts
+    elif record["path"]["name"] == "spectrum":
+        compute = bound_from_spectrum
+    else:
+        compute = bound_from_counts
     expected = compute(record["provenance"]["input_snapshot"])
-    if expected != record:
+    producer = record.get("producer")
+    if not isinstance(producer, dict) or not isinstance(producer.get("version"), str):
+        raise InputError("invalid bound record producer")
+    release = producer["version"]
+    cross_release = release != __version__
+    if cross_release and release in {"0.1.3", "0.2.0", "0.3.0", "0.4.0"}:
+        # Only the release stamp is allowed to differ. Both inputs and all
+        # calculated fields must agree, including their exact JSON types.
+        expected["producer"] = {**expected["producer"], "version": release}
+    if canonical_hash(expected) != canonical_hash(record):
         raise InputError(
-            "saved record differs from a fresh computation; original record was not changed"
+            "saved record differs from the result recomputed from its inputs"
         )
-    return {
+    receipt = {
         "schema": "rcc-refcert.replay",
-        "schema_version": 2,
+        "schema_version": 3 if fixed_effect else 2,
         "matches": True,
         "input_sha256": record["provenance"]["input_sha256"],
-        "scope": "same-version computation replay; external premises not verified",
     }
+    if cross_release:
+        receipt.update(
+            producer_version=release,
+            receiver_version=__version__,
+            scope="cross-release scientific replay; external premises not verified",
+        )
+    elif not fixed_effect:
+        receipt["scope"] = (
+            "same-version computation replay; external premises not verified"
+        )
+    return receipt

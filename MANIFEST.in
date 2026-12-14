@@ -1,9 +1,11 @@
+include README.md
 include CHANGELOG.md
 include CITATION.cff
 include .zenodo.json
 include CONTRIBUTING.md
 include RCC_Quickstart.ipynb
 include quickstart.py
+include tools/render_pypi.py
 include requirements-quickstart.txt
 recursive-include .github *.yml
 recursive-include docs *.md
@@ -22,3 +24,5 @@ recursive-include src/rcc_refcert/bundle_data *.json
 recursive-include src/rcc_refcert/workflows/data *.json
 include RCC_Workflows_Quickstart.ipynb
 recursive-include tests/fixtures *.rccbundle *.md
+include docs/model-proof*.json
+include examples/data/pm_umbrella_prepcert_counts_pc001.csv
