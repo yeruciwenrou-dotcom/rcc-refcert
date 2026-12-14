@@ -8,6 +8,21 @@ from .quantum import Array, hermitian_part
 from .status import CheckOutcome, CheckResult
 
 
+def certificate_scalar(value: object) -> float | None:
+    """Admit real scalars supported by the certificate archive, before coercion."""
+    if type(value) not in (int, float) and not (
+        isinstance(value, np.generic)
+        and value.dtype.kind in "iuf"
+        and value.dtype.itemsize <= 8
+    ):
+        return None
+    try:
+        number = float(value)
+    except (OverflowError, ValueError, TypeError):
+        return None
+    return number if np.isfinite(number) and number >= 0 else None
+
+
 def roundoff_allowance(scale: float, size: int, operations: int = 1) -> float:
     """Working-precision allowance for matrix products, sums and eigensolves."""
     return float(16 * np.finfo(float).eps * size * (operations + 1) * scale)

@@ -13,7 +13,13 @@ reset register. Combining it with either the exact target spectrum or
 simulated counts rules out preparations costing fewer than two slots.
 The [exact cost analysis](COST_AND_WINDOWS.md#a-complete-cost-task)
 uses the allowed actions to establish the five-slot optimum.
-Both examples use NumPy and the public Python API. See the [model guide](MODEL_GUIDE.md) for the full construction rules.
+Both examples use NumPy and the public Python API.
+
+Use finite, nonnegative real scalars for the H.3 constant and H.4
+coefficients. Python integers and floats and NumPy integer and floating
+scalars up to 64 bits are supported within the binary64 range. Matrices
+may have complex entries. Extract a scalar from a zero-dimensional array
+before verification. See the [model guide](MODEL_GUIDE.md) for the full construction rules.
 
 For complete-target preparation checks, exact cost intervals and subsystem
 profiles, continue to [preparation costs and complexity profiles](COST_AND_WINDOWS.md). Existing

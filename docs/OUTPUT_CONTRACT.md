@@ -383,8 +383,9 @@ $M=2^n$ for the full register dimension. After the channel feasibility check,
 $L\le U$ permits equal responses. When $L>U$, a reversed channel remains
 possible if $a_U\ge L$ and $1-b_U\le U$.
 
-In the remaining forward case, the smallest gap against the all-state bound
-occurs at $a_L,b_L$. With $s=1-a_L-b_L$, a conflict requires
+In the remaining forward case, multiplying the gap against the all-state
+bound by the positive channel slope gives an affine expression minimized
+at $a_L,b_L$. Its sign determines compatibility. With $s=1-a_L-b_L$, a conflict requires
 
 $$
 (L-a_L)/s-d_T > M\big((U-a_L)/s+d_R\big).

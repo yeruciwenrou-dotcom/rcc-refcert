@@ -10,7 +10,7 @@ import numpy as np
 
 from .core import InputError, keys
 
-REVISION = 9
+REVISION = 10
 _PRECISIONS = (32, 80, 160, 320, 640)
 
 
@@ -75,6 +75,15 @@ def _kl_term(ratio):
     return total
 
 
+def _weighted_term(mass, ratio):
+    if ratio > 2**512:
+        # A tiny shared outcome can have an unrepresentable joint/product
+        # ratio. Form its weighted contribution before conversion to float.
+        log_ratio = math.log(ratio.numerator) - math.log(ratio.denominator)
+        return float(mass * ratio) * (log_ratio - 1) + float(mass)
+    return float(mass) * _kl_term(ratio)
+
+
 def compare_weights(target, reference, *, archived=False):
     """Resolve support before taking a logarithm or performing any rounding."""
     if any(p and not q for p, q in zip(target, reference)):
@@ -92,8 +101,14 @@ def compare_weights(target, reference, *, archived=False):
             if q
         ]
         largest = max(r for _, r in ratios)
-        d = math.fsum(q / q_total * _kl_term(r) for q, r in ratios) / math.log(2)
-        maximum = math.log1p(float(largest - 1)) / math.log(2)
+        d = math.fsum(
+            _weighted_term(Fraction(q, q_total), r) for q, r in ratios
+        ) / math.log(2)
+        maximum = (
+            math.log2(largest.numerator) - math.log2(largest.denominator)
+            if largest > 2**512
+            else math.log1p(float(largest - 1)) / math.log(2)
+        )
         resolved = largest == 1 or d > 0
         return {
             "status": "finite_numeric" if resolved else "partial_numeric",

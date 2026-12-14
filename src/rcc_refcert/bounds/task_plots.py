@@ -93,6 +93,7 @@ def _series(result):
             )
         ]
     transfer = result.get("physical_transfer") or {}
+    conflict = transfer.get("decision") == "incompatible_model_evidence"
     return [
         (
             "Budget margins by response layer",
@@ -111,8 +112,9 @@ def _series(result):
                 (
                     "Model · "
                     + transfer.get("decision", "awaiting evidence").replace("_", " ")
-                    + " · "
-                    + coverage(transfer.get("joint_coverage_at_least")),
+                    + "\n"
+                    + coverage(transfer.get("joint_coverage_at_least"))
+                    + (" · diagnostic only" if conflict else ""),
                     transfer.get("net_margin"),
                 ),
             ],
@@ -173,7 +175,10 @@ def export_task_plot(result, path, *, request, overwrite=False):
         ) from exc
     panels = _series(result)
     fig = Figure(
-        figsize=(7.6, sum(max(2.8, 0.42 * len(rows) + 1.5) for _, _, rows in panels)),
+        figsize=(
+            9.8 if result["schema_version"] == 4 else 7.6,
+            sum(max(2.8, 0.42 * len(rows) + 1.5) for _, _, rows in panels),
+        ),
         layout="constrained",
     )
     sampling = request["sampling"]
@@ -283,7 +288,14 @@ def export_task_plot(result, path, *, request, overwrite=False):
                     number = response_percent_label(value)
                 else:
                     number = format(x, "+.4g") if x else "0"
-                ax.barh(i, x, color="#2d698b" if x >= 0 else "#a4543a")
+                color = "#2d698b" if x >= 0 else "#a4543a"
+                if (
+                    name.startswith("Model · ")
+                    and (result.get("physical_transfer") or {}).get("decision")
+                    == "incompatible_model_evidence"
+                ):
+                    color = "#838c92"
+                ax.barh(i, x, color=color)
                 value_label = ax.annotate(
                     number,
                     (x, i),

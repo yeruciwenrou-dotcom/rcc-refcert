@@ -431,7 +431,9 @@ In schema 6, `calculator_revision` identifies the recorded calculation and
 Task revision 8 checks a single shared calibration against the all-state bound.
 Reference revision 9 resolves diagonal density defects and computes integer
 partition information by comparing the joint weights with the product of their
-marginals. For older revisions, `historical_results_supported` describes
+marginals. Reference revision 10 uses the same comparison for the uniform
+deficit and partition information of exactly diagonal density matrices.
+For older revisions, `historical_results_supported` describes
 reproduction under the recorded calculation. Check `current_result_matches_archive`
 separately and use `fresh_result` for current decisions.
 

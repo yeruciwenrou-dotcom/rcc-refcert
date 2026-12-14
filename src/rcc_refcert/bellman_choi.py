@@ -7,6 +7,7 @@ import numpy as np
 
 from .certificate_error import (
     accepted_constant,
+    certificate_scalar,
     final_constant_check,
     kraus_scale,
     psd_deficit,
@@ -172,11 +173,8 @@ def verify_bellman_choi(
                 )
             ],
         )
-    if (
-        isinstance(certificate.constant, (bool, np.bool_))
-        or not np.isfinite(certificate.constant)
-        or certificate.constant < 0
-    ):
+    candidate = certificate_scalar(certificate.constant)
+    if candidate is None:
         return BellmanChoiReport(
             certificate.name,
             CheckOutcome.FAIL,
@@ -185,7 +183,7 @@ def verify_bellman_choi(
                 CheckResult(
                     "certificate-constant",
                     CheckOutcome.FAIL,
-                    f"candidate constant must be finite and nonnegative, got {certificate.constant}",
+                    "candidate constant must be a finite nonnegative real scalar",
                 )
             ],
         )
@@ -229,13 +227,13 @@ def verify_bellman_choi(
 
     sigma_floor = reference_floor(model.reference_state)
     if sigma_floor <= 0:
-        checks.append(final_constant_check(float(certificate.constant), None, tol))
+        checks.append(final_constant_check(candidate, None, tol))
         return BellmanChoiReport(
             certificate.name,
             CheckOutcome.INCONCLUSIVE,
             None,
             checks,
-            candidate_constant=float(certificate.constant),
+            candidate_constant=candidate,
         )
     positive_envelopes = {}
     shifts = np.zeros(len(keys))
@@ -326,7 +324,7 @@ def verify_bellman_choi(
             input_dim=input_dim,
             output_dim=model.output_dim,
         )
-    output_residual = certificate.constant * model.reference_state - output
+    output_residual = candidate * model.reference_state - output
     rejected |= _append_hermitian_psd_checks(
         checks,
         "output-domination",
@@ -334,7 +332,6 @@ def verify_bellman_choi(
         tol,
     )
 
-    candidate = float(certificate.constant)
     if rejected:
         return BellmanChoiReport(
             certificate.name,

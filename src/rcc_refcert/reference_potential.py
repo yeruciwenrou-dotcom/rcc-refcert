@@ -6,6 +6,7 @@ import numpy as np
 
 from .certificate_error import (
     accepted_constant,
+    certificate_scalar,
     final_constant_check,
     kraus_scale,
     psd_deficit,
@@ -157,15 +158,9 @@ def verify_reference_potential(
     ):
         normalized: dict[object, float] = {}
         for key, value in mapping.items():
-            try:
-                if isinstance(value, (bool, np.bool_)):
-                    raise TypeError("boolean coefficient")
-                scalar = float(value)
-            except (TypeError, ValueError, OverflowError):
-                invalid_scalars.append(f"{label}[{key}]={value!r}")
-                continue
-            if not np.isfinite(scalar) or scalar < 0:
-                invalid_scalars.append(f"{label}[{key}]={value!r}")
+            scalar = certificate_scalar(value)
+            if scalar is None:
+                invalid_scalars.append(f"{label}[{key}]")
                 continue
             normalized[key] = scalar
         normalized_scalars[label] = normalized

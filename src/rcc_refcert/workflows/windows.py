@@ -15,6 +15,7 @@ from textwrap import fill
 
 import numpy as np
 
+from . import reference_diagonal as diagonal
 from .core import (
     InputError,
     WorkflowLimits,
@@ -104,7 +105,7 @@ def _diagonal_marginal(state, keep):
     return result
 
 
-def _quantity(state, matrix, keep, g):
+def _quantity(state, matrix, keep, g, weights=None):
     axes = [i for i, label in enumerate(state.subsystem_labels) if label in keep]
     size = math.prod(state.subsystem_dims[i] for i in axes)
     if state.kind == "diagonal_exact":
@@ -129,7 +130,14 @@ def _quantity(state, matrix, keep, g):
             "entropy_probabilities_numeric": positive.tolist(),
             "roundoff_mass_adjustment": float(np.abs(positive - eigenvalues).sum()),
         }
-    deficit = math.log2(size) - entropy
+    if weights is None:
+        deficit = math.log2(size) - entropy
+    else:
+        marginal = diagonal.marginal(weights, state.subsystem_dims, axes)
+        deficit = diagonal.compare_weights(marginal, [1] * size)["D_bits"]
+        if deficit is None:
+            raise InputError("uniform deficit below binary64 resolution")
+
     return {
         "keep": list(keep),
         "dimension": size,
@@ -258,8 +266,16 @@ def analyze_windows(request, *, limits=None):
             unresolved = True
             profiles.append(profile)
             continue
+        weights = None
+        if state.kind == "diagonal_exact":
+            weights = state.data
+        elif np.count_nonzero(matrix) == np.count_nonzero(matrix.diagonal()):
+            from .reference_identity import ExactState
+
+            weights = ExactState(matrix, state.subsystem_dims).diagonal_weights
         quantities = {
-            keep: _quantity(state, matrix, keep, scale["g_bits"]) for keep in unique
+            keep: _quantity(state, matrix, keep, scale["g_bits"], weights)
+            for keep in unique
         }
         global_q = quantities[tuple(labels)]
         profile["global_quantity"] = global_q
@@ -273,6 +289,15 @@ def analyze_windows(request, *, limits=None):
             information = (
                 left["entropy_bits"] + right["entropy_bits"] - global_q["entropy_bits"]
             )
+            if weights is not None:
+                information = diagonal.partition_information(
+                    weights,
+                    state.subsystem_dims,
+                    [labels.index(v) for v in partition["left"]],
+                    [labels.index(v) for v in partition["right"]],
+                )
+                if information is None:
+                    raise InputError("partition information below binary64 resolution")
             profile["partition"] = {
                 "left": left,
                 "right": right,
@@ -496,7 +521,7 @@ def check_window_history(history, *, limits):
 def _window_number(value):
     if value == 0:
         return "0"
-    return "~0" if abs(value) < 1e-12 else f"{value:.10g}"
+    return "~0" if -1e-12 < value < 0 else f"{value:.10g}"
 
 
 def _window_bits(value):
@@ -505,8 +530,29 @@ def _window_bits(value):
     return f"{number} {unit}"
 
 
-def _window_label(kind, name):
-    return "subsystem: global" if kind == "subsystem" and name == "global" else name
+def _window_labels(result):
+    """Resolve collisions after adding the generated series, keeping CSV IDs intact."""
+    labels = {("global", "global"): "global"}
+    settings = result["effective_request"]
+    part = settings["partition"]
+    if part is not None:
+        left, right = (", ".join(part[side]) for side in ("left", "right"))
+        name = f"correlation ({left} | {right})"
+        labels["partition_correlation", name] = name
+    used = set(labels.values())
+    for window in settings["windows"]:
+        name = window["id"]
+        base = " ".join(name.split())
+        if base in used and not base.startswith("subsystem: "):
+            base = f"subsystem: {base}"
+        label = base
+        index = 1
+        while label in used:
+            index += 1
+            label = f"{base} [{index}]"
+        used.add(label)
+        labels["subsystem", name] = label
+    return labels
 
 
 def _profile_note(result):
@@ -526,6 +572,7 @@ def _profile_note(result):
 def window_report_lines(result, *, details=False):
     from .render import _decision_label, _repair_note, density_check_lines
 
+    display = _window_labels(result)
     ref = result["reference"]
     lines = ["RCC subsystem complexity profiles"]
     if note := _profile_note(result):
@@ -572,9 +619,7 @@ def window_report_lines(result, *, details=False):
                 + _repair_note(diagnostics)
             )
         readings = [("global", profile["global_quantity"])]
-        readings.extend(
-            (_window_label("subsystem", q["id"]), q) for q in profile["windows"]
-        )
+        readings.extend((display["subsystem", q["id"]], q) for q in profile["windows"])
         for label, q in readings:
             lines.append(
                 f"  {label}: C={_window_number(q['rcc_main_term'])} st_R; entropy={_window_bits(q['entropy_bits'])}; deficit={_window_bits(q['entropy_deficit_bits'])}"
@@ -702,6 +747,7 @@ def export_window_files(result, *, csv_path=None, plot_path=None, overwrite=Fals
         )
         save_window_figure(fig, plot_path, overwrite)
         return
+    display = _window_labels(result)
     groups = {}
     for p in profiles:
         program, sep, step = p["id"].rpartition(":")
@@ -728,7 +774,7 @@ def export_window_files(result, *, csv_path=None, plot_path=None, overwrite=Fals
                     marker="o",
                     markersize=4,
                     linestyle="--" if kind == "partition_correlation" else "-",
-                    label=_window_label(kind, label),
+                    label=display[kind, label],
                 )
                 legend_series.setdefault((kind, label), artist)
             panel.set_title(
@@ -764,7 +810,7 @@ def export_window_files(result, *, csv_path=None, plot_path=None, overwrite=Fals
         )
         labels = []
         for i, row in enumerate(rows):
-            name = _window_label(row["kind"], row["window"])
+            name = display[row["kind"], row["window"]]
             labels.append(fill(f"{row['state']} / {name}", 28))
             if row["reading_st_R"] == 0:
                 ax.plot(

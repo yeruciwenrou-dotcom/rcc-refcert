@@ -89,6 +89,14 @@ def _same(stored, fresh, field=None, *, archived=False, diagonal=False):
             for a, b in zip(stored, fresh)
         )
     if type(fresh) is float:
+        if diagonal and field in (
+            "uniform_D_bits",
+            "uniform_Dmax_unsmoothed_bits",
+            "uniform_state_rcc",
+        ):
+            # A uniform reference is known from the dimension alone. A small
+            # positive divergence cannot agree with zero or a negative value.
+            return math.isclose(stored, fresh, rel_tol=1e-10, abs_tol=0.0)
         if field in ("transfer_defect_bits", "reference_charge_bits") or (
             not archived
             and (
@@ -170,7 +178,7 @@ def _load(path):
         supported = range(5, current + 1)
     else:
         # Revisions 7 and 8 applied only to integer weights.
-        supported = (5, 6, current)
+        supported = (5, 6, 9, current)
     if type(revision) is not int or revision not in supported:
         raise BundleFormatError("unsupported recorded calculator revision")
     if (
@@ -210,7 +218,13 @@ def verify_research_bundle(path, *, limits=None, tol=None):
         if revision == current_revision
         else _calculate(request, limits, revision=revision)
     )
-    matched = _same(history, recorded, archived=revision != current_revision)
+    # Reference revision 9 introduced the strict near-zero policy.
+    legacy = (
+        revision < 9
+        if request["schema"] == REFERENCE_REQUEST
+        else revision != current_revision
+    )
+    matched = _same(history, recorded, archived=legacy)
     if (
         not matched
         and request["schema"] == REFERENCE_REQUEST
@@ -221,7 +235,7 @@ def verify_research_bundle(path, *, limits=None, tol=None):
         # The scientific schema and object identities must match before comparing fields.
         if _same_structure(history, recorded):
             comparison = comparable_reference_history(history, recorded)
-            matched = _same(comparison, recorded, archived=revision != current_revision)
+            matched = _same(comparison, recorded, archived=legacy)
     precision = []
     if (
         not matched

@@ -152,7 +152,7 @@ def export_reference_series(result, csv_path, plot_path, overwrite):
     fig.subplots_adjust(
         left=0.22 if any(missing_counts) else 0.09,
         right=0.98,
-        top=0.975,
+        top=1.0 - 0.65 / fig.get_figheight(),
         bottom=0.045,
         hspace=0.37,
     )

@@ -373,6 +373,12 @@ def _analyze_reference(request, *, limits, revision):
             else:
                 state, diagnostics = prepare_ket(raw_state)
             exact_target = ExactState(raw_state, dims) if key != ref_key else None
+        weights = None
+        if exact_support and revision >= 7:
+            weights = state
+        elif kind == "density" and revision >= 10:
+            obj = exact_target if exact_target is not None else exact_reference
+            weights = obj.diagonal_weights
         by_region = {}
         for region, ref in references.items():
             if exact_support:
@@ -404,20 +410,26 @@ def _analyze_reference(request, *, limits, revision):
                     archived=archived,
                 )
             partial |= relative["status"] in ("numerical_unresolved", "partial_numeric")
-            if exact_support and revision >= 7:
-                uniform = diagonal.compare_weights(target, [1] * len(target))
+            if weights is not None:
+                populations = (
+                    target
+                    if exact_support
+                    else diagonal.marginal(weights, dims, region)
+                )
+                uniform = diagonal.compare_weights(populations, [1] * len(populations))
                 du = uniform["D_bits"]
                 uniform_dmax = uniform["Dmax_unsmoothed_bits"]
             else:
                 du = math.log2(dimension(region)) - entropy
                 uniform_dmax = math.log2(dimension(region) * top)
-            if not math.isfinite(du / g):
+            partial |= du is None
+            if du is not None and not math.isfinite(du / g):
                 raise InputError("g_bits gives a result outside binary64 range")
             by_region[region] = {
                 "entropy_bits": entropy,
                 "uniform_D_bits": du,
                 "uniform_Dmax_unsmoothed_bits": uniform_dmax,
-                "uniform_state_rcc": du / g,
+                "uniform_state_rcc": None if du is None else du / g,
                 "supplied_reference": relative,
             }
             if exact_support:
@@ -459,9 +471,9 @@ def _analyze_reference(request, *, limits, revision):
                 by_region[region]["transfer_defect_bits"] = defect
         mi = None
         if partition is not None:
-            if exact_support and revision >= 9:
+            if weights is not None and revision >= 9:
                 mi = diagonal.partition_information(
-                    state, dims, axes(partition["left"]), axes(partition["right"])
+                    weights, dims, axes(partition["left"]), axes(partition["right"])
                 )
                 partial |= mi is None
             else:
@@ -556,7 +568,11 @@ def render_reference(result, *, details=False):
             relative = (
                 "+infinity (exact support)" if infinite else bits(supplied["D_bits"])
             )
-            values = [f"C = {region['uniform_state_rcc']:.6g} st_R", f"D = {relative}"]
+            rcc = region["uniform_state_rcc"]
+            values = [
+                "C = unresolved" if rcc is None else f"C = {rcc:.6g} st_R",
+                f"D = {relative}",
+            ]
             if "transfer_defect_bits" in region:
                 delta = (
                     "−infinity" if infinite else bits(region["transfer_defect_bits"])
