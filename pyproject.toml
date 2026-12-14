@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "rcc-refcert"
 dynamic = ["version"]
-description = "Compute rigorous lower bounds on optimal quantum circuit complexity from final-state data, compare preparation costs and map complexity across subsystems"
+description = "Compute rigorous lower bounds on optimal quantum circuit complexity from final-state counts or an exact target spectrum"
 readme = "docs/PYPI.md"
 requires-python = ">=3.10"
 license = "MIT AND CC-BY-4.0"
@@ -17,18 +17,18 @@ authors = [
   {name = "Jianqun Cheng"},
 ]
 keywords = [
-  "quantum physics",
-  "quantum computing",
-  "quantum information",
-  "quantum simulation",
-  "open quantum systems",
-  "quantum control",
-  "quantum state preparation",
-  "qiskit",
   "quantum circuit complexity",
-  "circuit complexity",
+  "quantum state preparation",
+  "final-state measurements",
+  "finite-sample inference",
+  "reference-contingent complexity",
+  "structural fairness",
+  "quantum information",
+  "quantum computing",
+  "quantum physics",
+  "quantum channels",
   "certificate verification",
-  "prefix coding",
+  "qiskit",
 ]
 classifiers = [
   "Development Status :: 4 - Beta",
@@ -46,8 +46,8 @@ dependencies = [
 ]
 
 [project.urls]
-Documentation = "https://github.com/yeruciwenrou-dotcom/rcc-refcert/#readme"
-Changelog = "https://github.com/yeruciwenrou-dotcom/rcc-refcert/blob/HEAD/CHANGELOG.md"
+Documentation = "https://github.com/yeruciwenrou-dotcom/rcc-refcert/tree/v0.5.0#readme"
+Changelog = "https://github.com/yeruciwenrou-dotcom/rcc-refcert/blob/v0.5.0/CHANGELOG.md#050"
 Paper = "https://arxiv.org/abs/2509.18205"
 Repository = "https://github.com/yeruciwenrou-dotcom/rcc-refcert"
 

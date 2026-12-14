@@ -2,7 +2,7 @@
 
 <a id="050"></a>
 
-## 0.5.0rc12
+## 0.5.0 (2026-12-15)
 
 RefCert 0.5 extends Reference-Contingent Complexity (RCC) workflows from
 small-register studies to **noisy many-qubit quantum processors**, **general
@@ -138,9 +138,7 @@ exact diagonal backgrounds, and carry verified models across acquisitions.
   because the historical result differs. Use the original version to
   reproduce the saved result ([window replay limits](docs/ANALYSIS_BUNDLES.md#complete-cost-and-window-workflows)).
   State-series and task-count bundles
-  use **container schema 6** and require **0.5.0 or later** (`0.5.0rc12` for
-  the current release candidate); see the
-  [compatibility table](docs/ANALYSIS_BUNDLES.md).
+  use **container schema 6** and require [0.5.0 or later](docs/ANALYSIS_BUNDLES.md).
 
 <a id="040"></a>
 

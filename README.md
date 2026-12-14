@@ -87,6 +87,8 @@ In a separate four-qubit experiment, we kept the Z-basis histograms of the all-z
 
 > **[Experimental circuits and measurement protocols](docs/EXPERIMENTAL_METHODS.md)**
 >
+> For measurement data, circuits and analysis files, see the [Baihua](https://doi.org/10.5281/zenodo.25215730) and [Shenglian](https://doi.org/10.5281/zenodo.25215737) datasets.
+>
 > Compare [five RCC experimental designs](docs/EXPERIMENTAL_METHODS.md#choose-a-comparison-that-answers-the-question), or follow the [large-circuit protocol](docs/EXPERIMENTAL_METHODS.md#measuring-large-quantum-circuits) covering 104-qubit layout screening, task allocation, five Baihua circuits, and fixed-width Shenglian controls.
 
 <a id="start-here"></a>
@@ -114,10 +116,10 @@ Use Python 3.10 or newer. In Windows Command Prompt, substitute `python` for `py
 
 **From GitHub or a source archive**, follow [Install from source](#install-from-source) for the toolkit, notebooks, and example scripts.
 
-**With a downloaded wheel**, activate your virtual environment and run these commands in the directory containing the wheel.
+**From PyPI**, activate your virtual environment and run the following commands.
 
 ```bash
-python3 -m pip install "./rcc_refcert-0.5.0rc12-py3-none-any.whl[plots]"
+python3 -m pip install "rcc-refcert[plots]==0.5.0"
 python3 -m rcc_refcert --version
 ```
 
@@ -162,7 +164,7 @@ Changing `epsilon_values` in `task.json` to `["1/10", "11/25", "9/20"]` scans th
 
 ### Install from source
 
-Start in the repository root or the directory extracted from `rcc_refcert-0.5.0rc12.tar.gz`. To install into an active environment, run `python3 -m pip install .`. To create a fresh environment and reproduce the reference calculations, run these commands.
+Start in the repository root. If you downloaded the [0.5.0 source archive](https://github.com/yeruciwenrou-dotcom/rcc-refcert/archive/refs/tags/v0.5.0.zip) or `rcc_refcert-0.5.0.tar.gz`, extract it and open its top-level directory. To install into an active environment, run `python3 -m pip install .`. To create a fresh environment and reproduce the reference calculations, run these commands.
 
 ```bash
 python3 --version
@@ -352,7 +354,7 @@ Event- and task-level bounds operate directly on sparse joint histograms of up t
 - [Model proof worksheet](docs/MODEL_PROOF_OBLIGATION.md): record a model's resource assumptions and bound argument.
 - [Scientific scope](docs/SCIENTIFIC_SCOPE.md) · [Paper-to-code map](docs/PAPER_MAP.md) · [Conventions](docs/CONVENTIONS.md) · [Output contract](docs/OUTPUT_CONTRACT.md)
 - [Section VII.B of the paper](https://arxiv.org/pdf/2509.18205v4#page=27) discusses how RCC relates to holographic CV and CA complexity proposals.
-- [Full release notes for 0.5](CHANGELOG.md#050) · [Release history](CHANGELOG.md) · [Version 0.4.0 release](https://github.com/yeruciwenrou-dotcom/rcc-refcert/releases/tag/v0.4.0) and [citation for the archived examples](https://github.com/yeruciwenrou-dotcom/rcc-refcert/blob/v0.4.0/README.md#citation-and-license).
+- [Version 0.5.0 release](https://github.com/yeruciwenrou-dotcom/rcc-refcert/releases/tag/v0.5.0) · [Full release notes for 0.5](CHANGELOG.md#050) · [Release history](CHANGELOG.md) · [Version 0.4.0 release](https://github.com/yeruciwenrou-dotcom/rcc-refcert/releases/tag/v0.4.0) and [citation for the archived examples](https://github.com/yeruciwenrou-dotcom/rcc-refcert/blob/v0.4.0/README.md#citation-and-license).
 
 <a id="extending-the-research-kernel"></a>
 
@@ -379,7 +381,7 @@ Please cite both the version of RCC RefCert you used and the RCC paper.
 
 **Software**
 
-HongZheng Liu, YiNuo Tian, Zhiyue Wu, and Jianqun Cheng. *RCC RefCert: A Research Toolkit for Structure-Fair Quantum Circuit Complexity*. Version 0.5.0rc12 (2026). [Software citation (CITATION.cff)](CITATION.cff) · [Software DOI (all versions)](https://doi.org/10.5281/zenodo.22544967)
+HongZheng Liu, YiNuo Tian, Zhiyue Wu, and Jianqun Cheng. *RCC RefCert: A Research Toolkit for Structure-Fair Quantum Circuit Complexity*. Version 0.5.0 (2026). [Software citation (CITATION.cff)](CITATION.cff) · [Software DOI (all versions)](https://doi.org/10.5281/zenodo.22544967)
 
 For reproducibility, [record the full source commit](docs/ANALYSIS_BUNDLES.md#record-the-software-revision). Run `rcc-refcert --version` for an installed distribution. For an unstamped checkout, also record `git rev-parse HEAD`.
 

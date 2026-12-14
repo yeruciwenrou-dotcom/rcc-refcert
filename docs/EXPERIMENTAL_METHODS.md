@@ -211,7 +211,7 @@ rates would discard the correlations that the seven-site window probes.
 <details>
 <summary>Open five submitted circuits and replay two tasks with RefCert</summary>
 
-Run this Python example from the extracted **Baihua complete edition**
+Run this Python example from the extracted **[Baihua complete edition](https://doi.org/10.5281/zenodo.25215730)**
 with RefCert installed. Use `python3 -B` to keep the dataset directory
 unchanged. Its `SourceRecords` checks the file digests and retrieves the
 submitted and transpiled OpenQASM. The records below cover the Q125
@@ -278,7 +278,7 @@ full-preparation shots. Across 128 matched pairs, the estimated difference
 ran from −3.23 to +8.35 points. Both directions remain possible. The two budget tests shared 512 reference tasks.
 
 Run `python3 -B read_dataset.py endpoint crop-minus-full-fifty-four`
-in the extracted Shenglian dataset (reader or complete edition) to inspect the
+in the extracted [Shenglian dataset](https://doi.org/10.5281/zenodo.25215737) (reader or complete edition) to inspect the
 paired comparison. See the [dataset guides](#trace-the-evidence) for both
 processors.
 

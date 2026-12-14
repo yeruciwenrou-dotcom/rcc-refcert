@@ -377,6 +377,8 @@ def test_published_examples_cite_the_original_datasets() -> None:
     expected = {
         "10.5281/zenodo.5197499": "FINITE_DATA_STUDIES.md",
         "10.5281/zenodo.10723401": "REPLAY_RESEARCH_INPUTS.md",
+        "10.5281/zenodo.25215730": "EXPERIMENTAL_METHODS.md",
+        "10.5281/zenodo.25215737": "EXPERIMENTAL_METHODS.md",
         "10.4121/uuid:6e19e9b2-4a2d-40b5-8dd3-a660bf3c0a31": "REPLAY_RESEARCH_INPUTS.md",
     }
     cff = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
