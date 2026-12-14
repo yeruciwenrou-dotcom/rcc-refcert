@@ -256,6 +256,11 @@ wire-to-classical-bit assignment with the source. With multiple registers,
 pass joint keys such as `"10 1"` or the aligned records from the same shots.
 Separately aggregated register counts lose their joint information.
 
+Before freezing the cluster protocol, check its assumptions against your
+acquisition plan. The template assumes ideal readout, no leakage, a
+predeclared measurement and a fixed number of independent, identically
+distributed shots. The import step checks the bit mapping and counts.
+
 ```python
 from rcc_refcert.workflows import (
     import_readout,

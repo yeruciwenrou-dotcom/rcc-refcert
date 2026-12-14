@@ -87,7 +87,7 @@ rcc-refcert bundle verify first.rccbundle
 
 The event is the joint outcome `11`. Its mean frequency over tasks is $27/32$ for the target and $1/4$ for the reference. At tolerance $1/20$ the observed target frequency exceeds twice the reference frequency plus the tolerance. With only two tasks per arm, however, the statistical endpoints leave the one-reset budget open. The template records a retrospective analysis.
 
-For **your own counts**, save a separate copy of the task-counts template as `request.json`. Set the target, width, budget and tolerance for your preparation. Enter the measured event, bit mapping, sampling design and timing for this acquisition. Before importing a CSV, omit `observations.tasks` or set it to `[]`. This example has one row per observed joint outcome for each task.
+For **your own counts**, save a separate copy of the task-counts template as `request.json`. Set the target, width, budget and tolerance for your preparation. Enter the measured event, bit mapping, sampling design and timing for this acquisition. Replace the synthetic `sampling.selection_source` with the record of how you chose the event. If you cannot establish that it was fixed before acquisition, set `sampling.event_selection_mode` to `exploratory`. Before importing a CSV, omit `observations.tasks` or set it to `[]`. This example has one row per observed joint outcome for each task.
 
 ```csv
 task_id,arm,bitstring,count

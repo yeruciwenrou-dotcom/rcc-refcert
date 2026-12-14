@@ -200,6 +200,7 @@ def run(
         "H4": {"outcome": report.outcome.value, "upper_constant": report.constant},
         "cost_unit": "atomic slot, including halt",
         "feasible_program_cost": N_QUBITS + 1,
+        "feasible_program_target_error_metric": "maximum absolute entrywise error in the output density matrix",
         "feasible_program_target_error": float(
             np.max(np.abs(program_output(model, program) - target))
         ),

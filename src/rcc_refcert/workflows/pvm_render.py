@@ -28,6 +28,8 @@ class _WindowExportRow(NamedTuple):
     discarded: int | None
     window_scope: str
     quantity: str
+    count_origin: str
+    subtracted_count_origin: str | None = None
 
 
 def _rows(record):
@@ -69,6 +71,7 @@ def _rows(record):
                 retention["discarded"] if retention else None,
                 window["scope"] if window else batch["window_scope"],
                 quantity,
+                batch["origin"],
             )
 
 
@@ -190,7 +193,7 @@ def window_scale_line(classes):
 def render_pvm(record, *, markdown=False, details=False):
     lines = [
         ("# " if markdown else "") + "Finite-sample window RCC",
-        f"The reported intervals have joint sampling coverage of at least {decimal_string(100 * Fraction(record['coverage']['at_least']), 9)}%.",
+        f"The reported intervals have joint sampling coverage of at least {decimal_string(100 * Fraction(record['coverage']['at_least']), 9)}% under fixed-size IID sampling.",
     ]
     lines.append(window_scale_line(record["atomic_action_classes"]))
     if any(batch["product"] for batch in record["batches"]):
@@ -371,6 +374,7 @@ def export_pvm(record, csv_path, plot_path, overwrite):
                     r["discarded"],
                     batch["window_scope"],
                     "measurement_window",
+                    batch["origin"],
                 )
             )
     comparison_labels = {}
@@ -399,6 +403,8 @@ def export_pvm(record, csv_path, plot_path, overwrite):
                 None,
                 left["window_scope"],
                 "measurement_window",
+                left["origin"],
+                right["origin"],
             )
         )
     if csv_path is not None:
@@ -431,6 +437,7 @@ def export_pvm(record, csv_path, plot_path, overwrite):
         "classical_blocks": "Measured classical window",
         "containing_quantum": "Containing quantum window",
     }
+    origins = {batch["origin"] for batch in record["batches"]}
     scopes = {row.window_scope for row in rows}
     for index, row in enumerate(rows):
         lo, hi = row.lower_st_R, row.upper_st_R
@@ -443,6 +450,10 @@ def export_pvm(record, csv_path, plot_path, overwrite):
                     width=38, max_lines=1, placeholder=wrap.placeholder
                 ).fill(row.state)
                 label = state_label + "\n" + wrap.fill(row.window)
+        if len(origins) > 1:
+            label += "\n" + COUNT_ORIGIN_LABELS[row.count_origin].capitalize()
+            if row.subtracted_count_origin is not None:
+                label += " minus " + COUNT_ORIGIN_LABELS[row.subtracted_count_origin]
         if row.retained is not None:
             label += (
                 "\n"
@@ -543,9 +554,16 @@ def export_pvm(record, csv_path, plot_path, overwrite):
     )
     fig.suptitle(title, fontweight="bold")
     coverage = decimal_string(100 * Fraction(record["coverage"]["at_least"]), 9)
-    subtitle = f"Joint sampling coverage at least {coverage}%"
+    source = (
+        COUNT_ORIGIN_LABELS[next(iter(origins))].capitalize()
+        if len(origins) == 1
+        else "Mixed sources"
+    )
+    subtitle = (
+        f"{source} · Joint coverage at least {coverage}% under fixed-size IID sampling"
+    )
     if single_retention:
-        subtitle += f"   |   {single_retention['retained']:,} retained / {single_retention['discarded']:,} discarded"
+        subtitle += f"\n{single_retention['retained']:,} retained / {single_retention['discarded']:,} discarded"
     ax.set_title(subtitle, loc="left", fontsize=10)
     quantity = "State-side complexity" if product else "Window RCC"
     if len(scopes) == 1:

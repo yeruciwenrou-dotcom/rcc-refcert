@@ -17,6 +17,7 @@ from rcc_refcert.workflows import (
     analyze_windows,
     compare_cost_results,
     load_workflow_template,
+    render_workflow_result,
     save_workflow_bundle,
     serialize_numeric_model,
 )
@@ -320,3 +321,30 @@ def test_window_resource_limit_does_not_hide_primary_numerical_failure():
     result = analyze_cost(request, limits={"max_windows": 1})
     assert result["windows"]["execution"]["reason"] == "resource_limited"
     assert result["execution"]["reason"] == "numerical_evidence_unresolved"
+
+
+def test_same_target_label_different_tasks():
+    req = load_workflow_template("cyclic-reset")
+    first = analyze_cost(req)
+    req["model"]["parameters"]["p"] = "51/100"
+    comparison = compare_cost_results([first, analyze_cost(req)])
+    report = render_workflow_result(comparison)
+    assert not comparison["comparable_task"]
+    for row in comparison["rows"]:
+        assert row["task_core_digest"][:12] in report
+
+
+def test_target_correction_does_not_change_distance():
+    req = _numeric_request()
+    req["target"] = StateInput.numeric(
+        np.array([[0.5504, 0.2], [0.2, 0.45]]),
+        [2],
+        ["q"],
+        policy={"mode": "roundoff_only", "tolerance": 0.001, "repair_budget": 0.001},
+    ).as_dict()
+    r = analyze_cost(req)
+    assert r["diagnostics"]["target"]["repair_applied"]
+    assert "original target matrix" in " ".join(render_workflow_result(r).split())
+    assert r["candidates"][0]["trace_distance_numeric"] == pytest.approx(
+        0.0002, abs=2e-10
+    )

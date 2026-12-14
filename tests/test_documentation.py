@@ -23,7 +23,7 @@ def _python_blocks(path: Path) -> str:
     return "\n\n".join(blocks)
 
 
-def test_reader_facing_python_examples_execute() -> None:
+def test_reader_facing_python_examples_execute(tmp_path: Path) -> None:
     environment = dict(os.environ)
     environment["PYTHONPATH"] = str(ROOT / "src")
     for relative in (
@@ -34,7 +34,7 @@ def test_reader_facing_python_examples_execute() -> None:
         path = ROOT / relative
         completed = subprocess.run(
             [sys.executable, "-c", _python_blocks(path)],
-            cwd=ROOT,
+            cwd=tmp_path,
             env=environment,
             check=False,
             capture_output=True,

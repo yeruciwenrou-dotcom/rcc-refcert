@@ -12,7 +12,7 @@ RefCert certifies **rigorous lower bounds on optimal quantum circuit complexity*
 
 Start with an exact target spectrum or counts from a prespecified final-state measurement. In a given admissible model, the bound applies to **every circuit that prepares the target within the specified tolerance**.
 
-We used RefCert to probe quantum circuit complexity using **104 qubits on Baihua** and **up to 54 qubits on Shenglian**, two superconducting quantum processors available through [Quafu](https://quafu-sqc.baqis.ac.cn), recording **over 7 million shots** across the two experiments. The results support the RCC framework. [See experimental results](#experiments-on-quantum-processors)
+We used RefCert to probe quantum circuit complexity on two superconducting quantum processors available through [Quafu](https://quafu-sqc.baqis.ac.cn). The Baihua experiment used **104 qubits** and the Shenglian experiments used **up to 54 qubits**. We recorded **over 7 million shots** in total. The results support the RCC framework. [See experimental results](#experiments-on-quantum-processors)
 
 You can also [import and analyze your own measurement data](#bring-your-own-task-counts-and-reuse-definitions). Worked examples show how to verify bit order on [IBM Vigo](docs/FINITE_DATA_STUDIES.md#check-the-mapping-on-a-hardware-file), compare preparations on [IBM Osaka](docs/REPLAY_RESEARCH_INPUTS.md#compare-two-preparations-on-ibm-osaka), and decode the public [2015 Delft Bell archive](docs/REPLAY_RESEARCH_INPUTS.md#delft-bell-counts) with SHA-256 verification.
 
@@ -73,13 +73,13 @@ The [RCC paper](https://arxiv.org/abs/2509.18205v4) constructs a family of admis
 
 On [Quafu](https://quafu-sqc.baqis.ac.cn)'s Baihua and Shenglian superconducting quantum processors, we tested whether **structural fairness is physically operational** on noisy many-qubit hardware by auditing **budgets for single-qubit pure resets** directly from final-state target and reference measurements. On Shenglian, we also varied the **reference background** while holding the target data fixed. [Methods and data sources](docs/EXPERIMENTAL_METHODS.md#trace-the-evidence)
 
-### Baihua · 104 qubits
+### Baihua experiment · 104 qubits
 
 When we prepared a 104-qubit bipartite graph state, only **3 of 196,608** target shots passed all 52 stabilizer checks. The prespecified cutoff of at most 16 failures accepted **97.65% of target shots** and **0.34% of reference shots**.
 
 The statistical margin against five resets was **+35.505 percentage points**. A five-reset budget bounds the probability of any event by 2⁵ = 32 times its probability under the uniform reference. Underestimating the reference probability by just 0.1 percentage points would consume [3.2 percentage points of the margin](docs/EXPERIMENTAL_METHODS.md#work-one-budget-back-to-its-physical-meaning). On the same shots, a seven-site event gave a margin of **+20.913 percentage points** against one reset.
 
-### Shenglian · up to 54 qubits
+### Shenglian experiments · up to 54 qubits
 
 On 54 qubits, a seven-site measurement gave a statistical margin of **+5.243 percentage points** against one reset.
 

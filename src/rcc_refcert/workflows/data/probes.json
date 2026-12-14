@@ -4768,6 +4768,7 @@
     "expected_checks": {
       "gamma": 3,
       "final_target_probability": "3078/3125",
+      "six_slot_target_probability": "243/250",
       "refresh_total_correlation_bits": 0
     },
     "layout": {

@@ -570,7 +570,7 @@ def _cooling_lines(r, *, details):
             f"The calibrated readout bounds final target-qubit polarization from below by {decimal_string(F(calibrated), 6)}."
         )
     lines.append(
-        f"The recorded measurements have joint sampling coverage of at least {_percent(r['joint_coverage'])} under fixed-size IID sampling."
+        f"The intervals have joint sampling coverage of at least {_percent(r['joint_coverage'])} under fixed-size IID sampling."
     )
     plan = r["sampling_plan"]
     goal = plan["goal"]["response_above"]

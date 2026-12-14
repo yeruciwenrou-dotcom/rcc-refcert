@@ -584,7 +584,10 @@ and trajectory CSV files, `kind == "subsystem"` selects the subsystem rows.
 Each row gives the calibrated value in `reading_st_R`.
 
 **Read a measured window.** Each figure row corresponds to one CSV row.
-The CSV identifies the dataset, sampling event and window scope. The `quantity`
+The CSV identifies the dataset, sampling event and window scope. The
+`count_origin` column distinguishes observed, simulated and synthetic counts.
+For a difference A − B, `count_origin` refers to A and `subtracted_count_origin`
+to B. The `quantity`
 column distinguishes the original measurement window, a coarse-graining, a
 product marginal and the classical correlation. For example, a coarse window
 and a subsystem can share the label A. The report and figure identify both by

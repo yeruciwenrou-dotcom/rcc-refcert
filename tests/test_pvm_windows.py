@@ -926,3 +926,29 @@ def test_missing_plot_dependency_gives_a_working_install_hint(
     assert main([*args, "--format", "json"]) == 1
     result = json.loads(capsys.readouterr().out)
     assert result["delivery"]["plot"]["reason"] == "optional_plot_dependency_missing"
+
+
+@pytest.mark.parametrize("mixed", [True, False])
+def test_plot_and_csv_keep_count_origins(tmp_path, mixed):
+    import csv
+
+    mpl = pytest.importorskip("matplotlib")
+    from rcc_refcert.workflows import export_window_files
+
+    request = fixture("bell-ghz-counts")
+    if mixed:
+        request["batches"][1]["data"]["origin"] = "simulation"
+    result = analyze_windows(request)
+    path, plot = tmp_path / "data.csv", tmp_path / "bounds.svg"
+    with mpl.rc_context({"svg.fonttype": "none"}):
+        export_window_files(result, csv_path=path, plot_path=plot)
+    text = plot.read_text().lower()
+    assert "synthetic counts" in text and "fixed-size iid sampling" in text
+    assert ("simulated counts" in text) == mixed
+    with path.open(newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert rows[0]["count_origin"] == "synthetic_fixture"
+    comparison = next(row for row in rows if row["kind"] == "signed_difference")
+    assert {comparison["count_origin"], comparison["subtracted_count_origin"]} == {
+        entry["data"]["origin"] for entry in request["batches"]
+    }

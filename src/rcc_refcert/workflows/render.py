@@ -52,6 +52,12 @@ def render_probe(entry, *, width=80):
         "Expected results at the default parameters:",
     ]
     for key, value in entry["expected_checks"].items():
+        if key in ("final_target_probability", "six_slot_target_probability"):
+            slots = 8 if key == "final_target_probability" else 6
+            lines.append(
+                f"  Target qubit q1 ground-state probability after {slots} slots: {value}"
+            )
+            continue
         label = key.replace("_", " ").replace("ghz", "GHZ")
         lines.append(
             f"  {label[0].upper() + label[1:]}: {json.dumps(value, ensure_ascii=False)}"
@@ -144,6 +150,14 @@ def density_check_lines(diagnostic, details):
     return lines
 
 
+def _repair_note(diagnostic):
+    return (
+        "Half the trace norm of the diagnostic correction: "
+        f"{diagnostic['perturbation_trace_norm_half']:.6g} "
+        f"against a repair budget of {diagnostic['policy']['repair_budget']:.6g}."
+    )
+
+
 def _comparison_task(row):
     model = row.get("model_id")
     target = row.get("target_source") or row.get("target_digest")
@@ -192,9 +206,18 @@ def render_workflow_result(result, *, format="text", details=False, width=80):
         lines.append("Each row uses only the evidence supplied for that run.")
         if result["comparable_task"]:
             lines.append(_comparison_task(result["rows"][0]))
+        tasks = {}
+        if not result["comparable_task"]:
+            for row in result["rows"]:
+                tasks.setdefault(_comparison_task(row), set()).add(
+                    row["task_core_digest"]
+                )
         for row in result["rows"]:
             if not result["comparable_task"]:
-                lines.append(_comparison_task(row))
+                label = _comparison_task(row)
+                if len(tasks[label]) > 1 and not details:
+                    label += f" Task {row['task_core_digest'][:12]}."
+                lines.append(label)
             lower = row["lower_bound_slots"]
             upper = row["upper_bound_slots"]
             lower_text = "unavailable" if lower is None else str(lower)
@@ -270,6 +293,17 @@ def render_workflow_result(result, *, format="text", details=False, width=80):
             reason, *checks = density_check_lines(target_check, details)
             lines.append(f"Target density matrix: {reason}.")
             lines.extend("  " + check for check in checks)
+        elif target_check and target_check.get("repair_applied"):
+            lines.append("Candidate distances use the original target matrix.")
+            if details:
+                lines.append("  Target: " + _repair_note(target_check))
+        if any(
+            (row.get("output_diagnostics") or {}).get("repair_applied")
+            for row in result.get("candidates", [])
+        ):
+            lines.append(
+                "Output corrections affect diagnostics only. Distances use the original outputs."
+            )
         gap = cost["additive_overhead_upper"]
         if gap == 0 and cost.get("upper_witness_ids"):
             lines.append(
@@ -312,6 +346,8 @@ def render_workflow_result(result, *, format="text", details=False, width=80):
                     continue
                 output_check = c.get("output_diagnostics")
                 status = c["numerical_target_status"]
+                if details and output_check and output_check.get("repair_applied"):
+                    lines.append(f"  {c['id']} output: " + _repair_note(output_check))
                 if output_check and output_check["outcome"] != "pass":
                     reason, *checks = density_check_lines(output_check, details)
                     lines.append(f"  {c['id']} output density matrix: {reason}.")

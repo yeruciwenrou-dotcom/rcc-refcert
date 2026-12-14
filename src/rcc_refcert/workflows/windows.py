@@ -505,11 +505,31 @@ def _window_bits(value):
     return f"{number} {unit}"
 
 
+def _window_label(kind, name):
+    return "subsystem: global" if kind == "subsystem" and name == "global" else name
+
+
+def _profile_note(result):
+    requested = len(result["effective_request"]["states"])
+    resolved = sum(p["global_quantity"] is not None for p in result["profiles"])
+    if resolved == requested:
+        return ""
+    reasons = []
+    if len(result["profiles"]) < requested:
+        reasons.append("resource limit reached")
+    if resolved < len(result["profiles"]):
+        reasons.append("numerical checks unresolved")
+    reason = ", ".join(reasons)
+    return f"{resolved} of {requested} profiles shown ({reason})"
+
+
 def window_report_lines(result, *, details=False):
-    from .render import _decision_label, density_check_lines
+    from .render import _decision_label, _repair_note, density_check_lines
 
     ref = result["reference"]
     lines = ["RCC subsystem complexity profiles"]
+    if note := _profile_note(result):
+        lines.append(note)
     if result["decision"] != "window_analysis":
         lines.append(f"Decision: {_decision_label(result['decision'])}")
     lines += [
@@ -548,12 +568,16 @@ def window_report_lines(result, *, details=False):
         diagnostics = profile["input_diagnostics"]
         if diagnostics.get("repair_applied"):
             lines.append(
-                "  Profile computed from the repaired state. Half the trace norm of the change: "
-                f"{diagnostics['perturbation_trace_norm_half']:.6g}."
+                "  Profile computed from the repaired state. "
+                + _repair_note(diagnostics)
             )
-        for q in [{"id": "global", **profile["global_quantity"]}, *profile["windows"]]:
+        readings = [("global", profile["global_quantity"])]
+        readings.extend(
+            (_window_label("subsystem", q["id"]), q) for q in profile["windows"]
+        )
+        for label, q in readings:
             lines.append(
-                f"  {q['id']}: C={_window_number(q['rcc_main_term'])} st_R; entropy={_window_bits(q['entropy_bits'])}; deficit={_window_bits(q['entropy_deficit_bits'])}"
+                f"  {label}: C={_window_number(q['rcc_main_term'])} st_R; entropy={_window_bits(q['entropy_bits'])}; deficit={_window_bits(q['entropy_deficit_bits'])}"
             )
         if profile["partition"] is not None:
             left = ", ".join(profile["partition"]["left"]["keep"])
@@ -658,6 +682,8 @@ def export_window_files(result, *, csv_path=None, plot_path=None, overwrite=Fals
     fig, ax = figure
     calibration = rf"$\mathrm{{st}}_R$, $\Gamma_R={result['reference']['gamma_exact']}$"
     profiles = result["profiles"]
+    note = _profile_note(result)
+    suffix = f"\n{note}" if note else ""
     if not rows:
         ax.set_axis_off()
         reason = result["execution"].get("reason") or "no resolved profiles"
@@ -669,7 +695,7 @@ def export_window_files(result, *, csv_path=None, plot_path=None, overwrite=Fals
         ax.text(
             0.5,
             0.5,
-            f"No profile values available\n{message}",
+            f"No profile values available\n{note or message}",
             ha="center",
             va="center",
             transform=ax.transAxes,
@@ -702,9 +728,7 @@ def export_window_files(result, *, csv_path=None, plot_path=None, overwrite=Fals
                     marker="o",
                     markersize=4,
                     linestyle="--" if kind == "partition_correlation" else "-",
-                    label=f"subsystem: {label}"
-                    if kind == "subsystem" and label == "global"
-                    else label,
+                    label=_window_label(kind, label),
                 )
                 legend_series.setdefault((kind, label), artist)
             panel.set_title(
@@ -726,7 +750,7 @@ def export_window_files(result, *, csv_path=None, plot_path=None, overwrite=Fals
                 label.set_parse_math(False)
         panels[-1, 0].set_xlabel("Preparation step")
         fig.supylabel(f"State-side RCC contribution ({calibration})")
-        fig.suptitle("Subsystem RCC during preparation", fontweight="bold")
+        fig.suptitle("Subsystem RCC during preparation" + suffix, fontweight="bold")
     else:
         colors = {
             "global": "#233858",
@@ -740,9 +764,7 @@ def export_window_files(result, *, csv_path=None, plot_path=None, overwrite=Fals
         )
         labels = []
         for i, row in enumerate(rows):
-            name = row["window"]
-            if row["kind"] == "subsystem" and name == "global":
-                name = "subsystem: global"
+            name = _window_label(row["kind"], row["window"])
             labels.append(fill(f"{row['state']} / {name}", 28))
             if row["reading_st_R"] == 0:
                 ax.plot(
@@ -759,7 +781,9 @@ def export_window_files(result, *, csv_path=None, plot_path=None, overwrite=Fals
         ax.invert_yaxis()
         ax.set_xlabel(f"State-side RCC contribution ({calibration})")
         ax.set_title(
-            "Complexity profiles across subsystems", loc="left", fontweight="bold"
+            "Complexity profiles across subsystems" + suffix,
+            loc="left",
+            fontweight="bold",
         )
         ax.set_axisbelow(True)
         ax.grid(axis="x", color="0.9", linewidth=0.7)

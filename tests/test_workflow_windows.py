@@ -15,6 +15,7 @@ from rcc_refcert.workflows import (
     export_probe,
     list_probes,
     load_workflow_template,
+    render_workflow_result,
     save_workflow_bundle,
 )
 from rcc_refcert.workflows.core import InputError
@@ -159,6 +160,11 @@ def test_numerical_policy_preserves_original_and_limits_repairs():
             diag = r["profiles"][0]["input_diagnostics"]
             assert diag["repair_applied"]
             assert diag["derived_digest"] != diag["original_digest"]
+            report = " ".join(render_workflow_result(r, details=True).split())
+            assert "repair budget of 1e-10" in report
+            assert (
+                diag["original_digest"] in report and diag["derived_digest"] in report
+            )
     invalid = StateInput.numeric(
         np.diag([1.1, -0.1]),
         (2,),
@@ -298,3 +304,13 @@ def test_inline_glyph_scale_only_converts_recognized_outlines():
         b'<use xlink:href="#font-A" transform="translate(64 32)"/>'
     )
     assert _GLYPH_PATH.sub(_inline_glyph_scale, glyph + keep) == expected + keep
+
+
+def test_global_window_and_limited_profile_are_distinct():
+    request = export_probe("w1-quantum-organization")
+    request.pop("probe")
+    request["windows"][0]["id"] = "global"
+    result = analyze_windows(request, limits={"max_trajectory_states": 1})
+    report = " ".join(render_workflow_result(result).split())
+    assert "1 of 2 profiles shown (resource limit reached)" in report
+    assert "global: C=2" in report and "subsystem: global: C=1" in report

@@ -234,6 +234,10 @@ def test_probe_cards_keep_complete_machine_records_and_runnable_next_steps(
     assert main(["probe", "show", probe, "--width", str(width)]) == 0
     card = capsys.readouterr().out
     assert "Expected results at the default parameters" in " ".join(card.split())
+    if probe == "w3-cooling-trajectory":
+        summary = " ".join(card.split())
+        assert "q1 ground-state probability after 8 slots: 3078/3125" in summary
+        assert "q1 ground-state probability after 6 slots: 243/250" in summary
     assert f"python -m rcc_refcert {command} analyze probe.json" in card
     assert "request_template" not in card
     commands = card.split("Run this probe:\n", 1)[1].split("\n\n", 1)[0].splitlines()
