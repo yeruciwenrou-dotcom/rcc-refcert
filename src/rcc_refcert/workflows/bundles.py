@@ -601,6 +601,21 @@ def save_workflow_bundle(
             raise InputError(
                 "history: diagonal window result differs from recalculation"
             )
+        revision = window.get("diagonal_calculator_revision", 10)
+        if diagonal_ids and revision != current["diagonal_calculator_revision"]:
+            # A missing revision names the original window arithmetic.
+            try:
+                recorded = _analyze_windows(
+                    window["effective_request"], limits=limits, revision=revision
+                )
+            except (ValueError, ArithmeticError) as exc:
+                raise InputError(
+                    "history: cannot replay recorded window revision"
+                ) from exc
+            if not diagonal_readings_match(window, recorded, diagonal_ids):
+                raise InputError(
+                    "history: diagonal readings disagree with recorded revision"
+                )
     if digest(request) != digest(result["original_request"]):
         raise InputError(
             "save: supplied request differs from the analyzed original request"

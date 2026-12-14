@@ -86,6 +86,19 @@ def reduce_ket(v, dims, axes):
     return m @ m.conj().T
 
 
+def divergence_resolved(value, error, dimension, minimum, *, archived=False):
+    """Apply the dense calculator's precision screen after the identity check."""
+    if error is None or not 0 < error <= COMPARISON_TARGET_BITS:
+        return False
+    if archived:
+        return True
+    if minimum <= 0:
+        return False
+    # Cancellation in the entropy difference and whitening can dominate a small signal.
+    scale = 8 * math.ulp(1.0) * dimension * max(1, -math.log2(minimum))
+    return value > max(scale, error)
+
+
 class Reference:
     """Cache one numeric reference eigensystem; numerical adequacy, not proof."""
 
@@ -190,17 +203,12 @@ class Reference:
             dmax = float(
                 np.log2(np.linalg.eigvalsh((whitened + whitened.conj().T) / 2)[-1])
             )
-        resolved_d = self.d_error <= COMPARISON_TARGET_BITS
-        resolved_max = self.max_error <= COMPARISON_TARGET_BITS
-        if not archived:
-            # Cancellation in the entropy difference and whitening can dominate
-            # very small signals. Only the independently validated identity path
-            # above assigns exact zero.
-            scale = (
-                8 * math.ulp(1.0) * len(self.vals) * max(1, -math.log2(self.vals[0]))
-            )
-            resolved_d = resolved_d and d > max(scale, self.d_error)
-            resolved_max = resolved_max and dmax > max(scale, self.max_error)
+        resolved_d = divergence_resolved(
+            d, self.d_error, len(self.vals), self.vals[0], archived=archived
+        )
+        resolved_max = divergence_resolved(
+            dmax, self.max_error, len(self.vals), self.vals[0], archived=archived
+        )
         return {
             "status": (
                 "finite_numeric"

@@ -225,16 +225,19 @@ def verify_bellman_choi(
         envelopes[key] = matrix
         rejected |= _append_hermitian_psd_checks(checks, f"choi[{key}]", matrix, tol)
 
-    sigma_floor = reference_floor(model.reference_state)
-    if sigma_floor <= 0:
+    def unresolved():
         checks.append(final_constant_check(candidate, None, tol))
         return BellmanChoiReport(
             certificate.name,
-            CheckOutcome.INCONCLUSIVE,
+            CheckOutcome.FAIL if rejected else CheckOutcome.INCONCLUSIVE,
             None,
             checks,
             candidate_constant=candidate,
         )
+
+    sigma_floor = reference_floor(model.reference_state)
+    if sigma_floor <= 0:
+        return unresolved()
     positive_envelopes = {}
     shifts = np.zeros(len(keys))
     transition = np.zeros((len(keys), len(keys)))
@@ -244,14 +247,21 @@ def verify_bellman_choi(
         shifts[index] = (
             psd_deficit(matrix, float(np.linalg.norm(matrix, ord=2))) / sigma_floor
         )
-        positive_envelopes[key] = matrix + shifts[index] * np.kron(
-            np.eye(model.control_dims[key[1]]), model.reference_state
-        )
+        if not math.isfinite(shifts[index]):
+            return unresolved()
+        with np.errstate(over="ignore", invalid="ignore"):
+            positive_envelopes[key] = matrix + shifts[index] * np.kron(
+                np.eye(model.control_dims[key[1]]), model.reference_state
+            )
+        if not np.all(np.isfinite(positive_envelopes[key])):
+            return unresolved()
 
     envelope_norms = {
         key: float(np.linalg.norm(mat, ord=2))
         for key, mat in positive_envelopes.items()
     }
+    if not all(map(math.isfinite, envelope_norms.values())):
+        return unresolved()
     for source_index, source in enumerate(keys):
         source_dim = model.control_dims[source[1]]
         halt_kraus = _weighted_halt_kraus(model, source)

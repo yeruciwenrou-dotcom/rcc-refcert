@@ -151,11 +151,26 @@ def _same_structure(a, b, field=None):
     return False
 
 
+def _resolved(request, history, replay, revision):
+    # Only revision 5 used the pre-screen binary64 calculation.
+    if (
+        request["schema"] != REFERENCE_REQUEST
+        or request["numeric_policy"] == "exact_diagonal_support_v1"
+        or revision == 5
+    ):
+        return True
+    from .reference_replay import resolved_history
+
+    return resolved_history(request, history, replay)
+
+
 def save_research_bundle(path, request, result, *, overwrite=False, limits=None):
     """Validate the supplied result and atomically publish a portable schema-6 bundle."""
     diagonal_keys = set()
     fresh = _calculate(request, limits, diagonal_keys=diagonal_keys)
-    if not _same(result, fresh, diagonal_keys=diagonal_keys):
+    if not _same(result, fresh, diagonal_keys=diagonal_keys) or not _resolved(
+        request, result, fresh, _current_revision(request)
+    ):
         raise InputError("supplied result differs from recalculation")
     return _write_json_bundle(
         path,
@@ -257,6 +272,8 @@ def verify_research_bundle(path, *, limits=None, tol=None):
             matched = _same(
                 comparison, recorded, archived=legacy, diagonal_keys=recorded_keys
             )
+    # Check the unmodified history even when the direct comparison succeeded.
+    matched = matched and _resolved(request, history, recorded, revision)
     precision = []
     if (
         not matched
@@ -283,6 +300,7 @@ def verify_research_bundle(path, *, limits=None, tol=None):
                 "current_result_matches_archive": _same(
                     history, fresh, diagonal_keys=diagonal_keys
                 )
+                and _resolved(request, history, fresh, current_revision)
             }
             if revision != current_revision
             else {}

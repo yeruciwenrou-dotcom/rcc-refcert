@@ -1,5 +1,6 @@
 """Certificate admission, archive verification and tiny-correlation controls."""
 
+from copy import deepcopy
 from fractions import Fraction
 
 import numpy as np
@@ -355,6 +356,16 @@ def test_window_replay_before_scaled_terms(tmp_path):
 
     a = 2**200
     r = ordinary([2**800 - 2 * a + 1, a - 1, a - 1, 1])
+    for revision in (10, None):
+        mislabeled = analyze_windows(r)
+        if revision is None:
+            del mislabeled["diagonal_calculator_revision"]
+        else:
+            mislabeled["diagonal_calculator_revision"] = revision
+        output = tmp_path / "mislabeled.rccbundle"
+        with pytest.raises(InputError, match="revision"):
+            save_workflow_bundle(output, r, mislabeled)
+        assert not output.exists()
     old = _analyze_windows(r, limits=None, revision=10)
     del old["diagonal_calculator_revision"]
     path = tmp_path / "old-window.rccbundle"
@@ -411,6 +422,46 @@ def test_overflow_on_zero_potential_cannot_certify_a_constant():
     assert report.outcome == CheckOutcome.INCONCLUSIVE
     assert report.constant is None
     assert report.constant_error_bound is None
+
+
+def test_overflow_in_certificate_corrections_is_inconclusive():
+    from rcc_refcert import (
+        Action,
+        BellmanChoiCertificate,
+        FiniteControlModel,
+        ReferencePotentialCertificate,
+    )
+
+    key = ("s", "q")
+    sigma = np.eye(2) / 2
+    model = FiniteControlModel(
+        syntax_states=("s",),
+        control_dims={"q": 2},
+        actions_by_syntax={
+            "s": (Action("halt", "0", None, halt_kraus={"q": (np.eye(2),)}),)
+        },
+        start_syntax="s",
+        initial_blocks={"q": np.diag([1.0, 0.0])},
+        output_dim=2,
+        reference_state=sigma,
+    )
+    envelope = np.diag([2.0, 2.0, 2.0, np.finfo(float).max])
+    choi = BellmanChoiCertificate(choi_envelopes={key: envelope}, constant=8.0)
+    potential = ReferencePotentialCertificate(
+        theta={key: sigma},
+        a={key: 1.0},
+        transition_coefficients={},
+        halt_coefficients={key: 9e307},
+        potential={key: 9e307},
+    )
+    with np.errstate(over="raise", invalid="raise"):
+        first = verify_bellman_choi(model, choi)
+        model.initial_blocks["q"] = sigma
+        second = verify_reference_potential(model, potential)
+    for report in (first, second):
+        assert report.outcome == CheckOutcome.INCONCLUSIVE
+        assert report.constant is None
+        assert report.constant_error_bound is None
 
 
 def test_large_finite_diagonal_preserves_psd_deficit(monkeypatch):
@@ -479,7 +530,10 @@ def test_cost_bundle_checks_diagonal_windows_and_replays_old_revision(tmp_path):
             assert not checked["current_result_matches_archive"]
 
 
-def test_dense_reference_roundoff_cannot_erase_or_reverse_divergence(tmp_path):
+@pytest.mark.parametrize("window", [False, True])
+def test_dense_reference_roundoff_requires_resolved_divergence(tmp_path, window):
+    from rcc_refcert.workflows.research_bundles import render_bundle_summary
+
     h = np.array([[1, 1], [1, -1]]) / np.sqrt(2)
 
     def rotated(p):
@@ -489,13 +543,17 @@ def test_dense_reference_roundoff_cannot_erase_or_reverse_divergence(tmp_path):
         (1e-8, 6e-8, "D_bits", "D_roundoff_estimate_bits"),
         (1e-5, 1e-5 - 1.3e-10, "Dmax_unsmoothed_bits", "Dmax_roundoff_estimate_bits"),
     ):
+
+        def embed(state):
+            return np.kron(state, np.eye(2) / 2) if window else state
+
         req = density_series_request(
-            [rotated(q)],
+            [embed(rotated(q))],
             [0],
-            reference_density=rotated(p),
-            dims=[2],
-            labels=["q"],
-            windows=[],
+            reference_density=embed(rotated(p)),
+            dims=[2, 2] if window else [2],
+            labels=["q", "r"] if window else ["q"],
+            windows=[{"id": "w", "keep": ["q"]}] if window else [],
             partition=None,
             g_bits=1,
             scale_source="unit",
@@ -503,13 +561,24 @@ def test_dense_reference_roundoff_cannot_erase_or_reverse_divergence(tmp_path):
             reference_source="test",
         )
         result = analyze_windows(req)
-        region = next(iter(result["unique_states"].values()))["global"]
+        expected = deepcopy(result)
+        state = next(iter(result["unique_states"].values()))
+        refs = result["reference_diagnostics"]
+        region = state["windows"]["w"] if window else state["global"]
         reading = region["supplied_reference"]
         value = reading[field]
-        error = result["reference_diagnostics"]["global"][estimate]
+        error = (refs["windows"]["w"] if window else refs["global"])[estimate]
         assert error < value < 2 * error
         path = tmp_path / "dense.rccbundle"
-        for saved in (value, value + error / 4, 0.0, -error / 4):
+        for saved in (
+            value,
+            value + error / 4,
+            error,
+            error / 4,
+            1e-20,
+            0.0,
+            -error / 4,
+        ):
             reading[field] = saved
             _write_json_bundle(
                 path,
@@ -523,4 +592,69 @@ def test_dense_reference_roundoff_cannot_erase_or_reverse_divergence(tmp_path):
                 overwrite=True,
             )
             checked = verify_analysis_bundle(path)
-            assert checked["historical_results_supported"] is (saved > 0.0)
+            supported = saved > error
+            assert checked["historical_results_supported"] is supported
+            assert checked["fresh_result"] == expected
+            assert checked["historical_result"] == result
+            assert checked["fresh_verification"]["outcome"] == (
+                "pass" if supported else "mismatch"
+            )
+            assert (
+                "reproduced the archived result" in render_bundle_summary(checked)
+            ) is supported
+
+
+def test_dense_reference_precision_by_revision(tmp_path):
+    # The two densities are close enough for cancellation to dominate D.
+    sigma = np.eye(2) / 2
+    delta = 2**-49
+    req = density_series_request(
+        [sigma + np.diag([delta, -delta]), sigma],
+        [0, 1],
+        reference_density=sigma,
+        dims=[2],
+        labels=["q"],
+        windows=[],
+        partition=None,
+        g_bits=1,
+        scale_source="unit",
+        source="test",
+        reference_source="test",
+    )
+    path = tmp_path / "precision.rccbundle"
+
+    def verify():
+        _write_json_bundle(
+            path,
+            req,
+            result,
+            version=6,
+            kind=req["schema"],
+            request_digest=digest(req, document=True),
+            author=producer(),
+            index=_index(req, result, revision),
+            overwrite=True,
+        )
+        return verify_analysis_bundle(path)["historical_results_supported"]
+
+    for revision in (5, 6, 9, 10, 11):
+        result = _calculate(req, revision=revision)
+        first, identical = [
+            result["unique_states"][frame["state"]]["global"]["supplied_reference"]
+            for frame in result["frames"]
+        ]
+        assert identical["D_bits"] == identical["Dmax_unsmoothed_bits"] == 0
+        assert verify()
+        if revision == 5:
+            assert first["D_bits"] is not None
+            continue
+        assert first["D_bits"] is None
+        # Above roundoff, but exactly at the cancellation threshold.
+        guard = 16 * 2.0**-52
+        assert (
+            result["reference_diagnostics"]["global"]["Dmax_roundoff_estimate_bits"]
+            < guard
+            < first["Dmax_unsmoothed_bits"]
+        )
+        first["Dmax_unsmoothed_bits"] = guard
+        assert not verify()

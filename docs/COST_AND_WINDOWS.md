@@ -660,8 +660,10 @@ Preparation-cost and known-state window bundles use container schema 2.
 object bindings and stored-result consistency; it does not rerun the physical
 model. `verify` rebuilds the recipe, checks evidence, executes candidates and
 recalculates windows from the saved effective inputs. It preserves author
-history and writes a separate recipient result. Numerical semantic comparison
-uses a 1e-10 relative/absolute scale; exact rational strings remain exact.
+history and writes a separate recipient result. Most numerical comparisons use
+relative and absolute tolerances of `1e-10`. For diagonal states, window
+verification compares entropy deficits, mutual information and their scaled
+values using relative tolerance only. Exact rational strings remain exact.
 Bitwise same-version replay is reported separately. Different producer versions
 can still have matching newly computed scientific results.
 

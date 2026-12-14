@@ -4,6 +4,14 @@ import math
 from copy import deepcopy
 
 
+def _estimate_matches(diag, key, factor):
+    condition = diag["condition_estimate"]
+    expected = (
+        None if condition is None else factor * math.ulp(1.0) / math.log(2) * condition
+    )
+    return diag[key] == expected
+
+
 def _reconcile_diagnostics(stored, fresh):
     if stored.keys() != fresh.keys() or "minimum_eigenvalue" not in stored:
         return
@@ -52,19 +60,49 @@ def _reconcile_diagnostics(stored, fresh):
                 ("Dmax_roundoff_estimate_bits", 4),
             ):
                 if key in stored and all(
-                    d[key]
-                    == (
-                        None
-                        if d["condition_estimate"] is None
-                        else factor
-                        * math.ulp(1.0)
-                        / math.log(2)
-                        * d["condition_estimate"]
-                    )
-                    for d in (stored, fresh)
+                    _estimate_matches(d, key, factor) for d in (stored, fresh)
                 ):
                     stored[key] = fresh[key]
             stored["condition_estimate"] = fresh["condition_estimate"]
+
+
+def resolved_history(request, history, replay):
+    """Check the author's precision claims before accepting a numerical match."""
+    from .reference_numeric import divergence_resolved
+
+    dims = dict(zip(request["subsystem_labels"], request["subsystem_dims"]))
+    refs = history["reference_diagnostics"]
+    regions = [(None, math.prod(dims.values()))]
+    for window in request["windows"]:
+        regions.append((window["id"], math.prod(dims[k] for k in window["keep"])))
+
+    def region(obj, name):
+        return obj["global"] if name is None else obj["windows"][name]
+
+    for name, dimension in regions:
+        diag = region(refs, name)
+        for key, state in history["unique_states"].items():
+            old = region(state, name)["supplied_reference"]
+            new = region(replay["unique_states"][key], name)["supplied_reference"]
+            for field, estimate, factor in (
+                ("D_bits", "D_roundoff_estimate_bits", 2),
+                ("Dmax_unsmoothed_bits", "Dmax_roundoff_estimate_bits", 4),
+            ):
+                value = old[field]
+                # Only an independently reproduced identity can justify zero.
+                if value is None:
+                    continue
+                if new[field] == 0.0:
+                    if value != 0.0:
+                        return False
+                    continue
+                if not _estimate_matches(diag, estimate, factor):
+                    return False
+                if not divergence_resolved(
+                    value, diag[estimate], dimension, diag["minimum_eigenvalue"]
+                ):
+                    return False
+    return True
 
 
 def comparable_reference_history(history, replay):

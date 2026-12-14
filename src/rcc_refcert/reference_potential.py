@@ -424,12 +424,16 @@ def verify_reference_potential(
             candidate_constant=constant,
         )
     values = np.array([v_values[key] for key in keys])
-    rhs = upper_b + upper_transition @ values
-    allowance = np.array(
-        [roundoff_allowance(float(scale), len(keys)) for scale in rhs + values]
-    )
-    deficit = np.maximum(0.0, rhs - values + allowance)
-    propagated = residual_correction(upper_transition, deficit)
+    propagated = None
+    with np.errstate(over="ignore", invalid="ignore"):
+        rhs = upper_b + upper_transition @ values
+        scales = rhs + values
+    if np.all(np.isfinite(scales)):
+        allowance = np.array(
+            [roundoff_allowance(float(scale), len(keys)) for scale in scales]
+        )
+        deficit = np.maximum(0.0, rhs - values + allowance)
+        propagated = residual_correction(upper_transition, deficit)
     correction = None
     # An unbounded coefficient on a zero-potential block can give inf * 0.
     # Never turn an unresolved upper bound into a zero correction.
