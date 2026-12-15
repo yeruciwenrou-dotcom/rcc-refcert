@@ -28,19 +28,19 @@ abstract: >-
   for independent verification.
 keywords:
   - quantum circuit complexity
-  - reference-contingent complexity
-  - structural fairness
   - quantum state preparation
-  - final-state measurements
   - finite-sample inference
   - quantum information
-  - reference certificates
   - quantum computing
   - algorithmic information theory
   - quantum channels
   - quantum complexity
   - theoretical physics
-  - high-energy physics
+  - quantum information theory
+  - quantum measurement
+  - quantum circuits
+  - quantum hardware
+  - Reference-Contingent Complexity (RCC)
 authors:
   - family-names: Liu
     given-names: HongZheng
