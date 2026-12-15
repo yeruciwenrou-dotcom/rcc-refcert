@@ -12,7 +12,7 @@ RefCert certifies **rigorous lower bounds on optimal quantum circuit complexity*
 
 Start with an exact target spectrum or counts from a prespecified final-state measurement. In a given admissible model, the bound applies to **every circuit that prepares the target within the specified tolerance**.
 
-We used RefCert to probe quantum circuit complexity on two superconducting quantum processors available through [Quafu](https://quafu-sqc.baqis.ac.cn). The Baihua experiment used **104 qubits** and the Shenglian experiments used **up to 54 qubits**. We recorded **over 7 million shots** in total. On both devices, we put structural fairness into practice by testing reset budgets directly from noisy final-state counts, without full-state tomography or circuit reconstruction. [See experimental results](https://github.com/yeruciwenrou-dotcom/rcc-refcert/blob/v0.5.0/README.md#experiments-on-quantum-processors)
+We used RefCert to probe quantum circuit complexity on two superconducting quantum processors available through [Quafu](https://quafu-sqc.baqis.ac.cn). Our two open datasets cover **[104 qubits on Baihua](https://doi.org/10.5281/zenodo.25215730)** and **[up to 54 qubits on Shenglian](https://doi.org/10.5281/zenodo.25215737)**, with **over 7 million shots** in total. On both devices, we put structural fairness into practice by testing reset budgets directly from noisy final-state counts, without full-state tomography or circuit reconstruction. [See experimental results](https://github.com/yeruciwenrou-dotcom/rcc-refcert/blob/v0.5.0/README.md#experiments-on-quantum-processors)
 
 You can also [import and analyze your own measurement data](https://github.com/yeruciwenrou-dotcom/rcc-refcert/blob/v0.5.0/README.md#bring-your-own-task-counts-and-reuse-definitions). Worked examples show how to verify bit order on [IBM Vigo](https://github.com/yeruciwenrou-dotcom/rcc-refcert/blob/v0.5.0/docs/FINITE_DATA_STUDIES.md#check-the-mapping-on-a-hardware-file), compare preparations on [IBM Osaka](https://github.com/yeruciwenrou-dotcom/rcc-refcert/blob/v0.5.0/docs/REPLAY_RESEARCH_INPUTS.md#compare-two-preparations-on-ibm-osaka), and decode the public [2015 Delft Bell archive](https://github.com/yeruciwenrou-dotcom/rcc-refcert/blob/v0.5.0/docs/REPLAY_RESEARCH_INPUTS.md#delft-bell-counts) with SHA-256 verification.
 
@@ -70,7 +70,7 @@ Treating the 704 primary tasks as independent, we obtained a statistical margin 
 
 ### Shenglian experiments · up to 54 qubits
 
-On 54 qubits, a seven-site measurement gave a statistical margin of **+5.243 percentage points** against one reset.
+On 54 qubits, we evaluated a seven-site event at a trace-distance tolerance of 0.05. Treating the 128 target tasks and 512 reference tasks as independent, we obtained a statistical margin of **+5.243 percentage points** against one reset.
 
 In a separate four-qubit experiment, we kept the Z-basis histograms of the all-zero and cluster states fixed. With equally weighted reference inputs, the all-zero state had the larger estimated classical KL divergence from the reference. **Changing only the reference weights reversed the ranking**, with the cluster state now higher.
 
@@ -355,7 +355,7 @@ Please cite both the version of RCC RefCert you used and the RCC paper.
 
 **Software**
 
-HongZheng Liu, YiNuo Tian, Zhiyue Wu, and Jianqun Cheng. *RCC RefCert: A Research Toolkit for Structure-Fair Quantum Circuit Complexity*. Version 0.5.0 (2026). [Software citation (CITATION.cff)](https://github.com/yeruciwenrou-dotcom/rcc-refcert/blob/v0.5.0/CITATION.cff) · [Software DOI (all versions)](https://doi.org/10.5281/zenodo.22544967)
+HongZheng Liu, YiNuo Tian, Zhiyue Wu, and Jianqun Cheng. *RCC RefCert: A Research Toolkit for Structure-Fair Quantum Circuit Complexity*. Version 0.5.0 (2026). [DOI 10.5281/zenodo.25217309](https://doi.org/10.5281/zenodo.25217309) · [Software citation (CITATION.cff)](https://github.com/yeruciwenrou-dotcom/rcc-refcert/blob/v0.5.0/CITATION.cff)
 
 For reproducibility, [record the full source commit](https://github.com/yeruciwenrou-dotcom/rcc-refcert/blob/v0.5.0/docs/ANALYSIS_BUNDLES.md#record-the-software-revision). Run `rcc-refcert --version` for an installed distribution. For an unstamped checkout, also record `git rev-parse HEAD`.
 

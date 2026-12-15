@@ -3,6 +3,8 @@ message: "Cite the software version used and the associated RCC paper."
 title: "RCC RefCert: A Research Toolkit for Structure-Fair Quantum Circuit Complexity"
 type: software
 version: 0.5.0
+date-released: 2026-12-15
+doi: "10.5281/zenodo.25217309"
 url: "https://github.com/yeruciwenrou-dotcom/rcc-refcert"
 license: MIT
 repository-code: "https://github.com/yeruciwenrou-dotcom/rcc-refcert"
