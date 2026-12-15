@@ -242,7 +242,7 @@ def test_local_document_links_resolve() -> None:
         source = path.read_text(encoding="utf-8")
         if path.suffix == ".json":
             fields = json.loads(source)
-            source = fields["description"] + "\n" + fields["notes"]
+            source = fields["description"] + "\n" + fields.get("notes", "")
         links = re.findall(r"\[([^]\n]*)\]\(([^)\s]+)\)", source)
         links += [("", url) for url in re.findall(r'href="([^"]+)"', source)]
         for label, target in links:
@@ -394,7 +394,7 @@ def test_published_examples_cite_the_original_datasets() -> None:
     for doi, guide in expected.items():
         assert sum(f'doi: "{doi}"' in entry for entry in datasets) == 1
         source = f"https://doi.org/{doi}"
-        assert source in notice and source in zenodo["notes"]
+        assert source in notice and source in zenodo["description"]
         assert source in (ROOT / "docs" / guide).read_text(encoding="utf-8")
 
 
