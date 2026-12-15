@@ -11,7 +11,7 @@ the calculation without the author's modeling script.
 | Fixed-effect target and reference counts | Raw histograms, frozen measurement and sampling plans, model premises and historical result (container schema 3) | 0.4.0 or later |
 | Complete projective readouts | Frozen acquisitions, histogram counts, windows and result (container schema 4) | 0.4.0 or later |
 | Cluster and cooling studies | Raw acquisitions, register layout, constraints, model and study result (container schema 5) | 0.4.0 or later |
-| [State series and task-level counts](REPLAY_RESEARCH_INPUTS.md) | Encoded states and reference, or per-task histograms and event definitions, with the request and saved results (container schema 6) | 0.5.0 or later (0.5.0rc12 for the current release candidate) |
+| [State series and task-level counts](REPLAY_RESEARCH_INPUTS.md) | Encoded states and reference, or per-task histograms and event definitions, with the request and saved results (container schema 6) | 0.5.0 or later |
 
 **Starting the next batch.** Use `rcc-refcert bundle scaffold-next first.rccbundle --out next`
 with a schema-6 task-count bundle.

@@ -4,7 +4,7 @@ For each finite-control model, the calculations compare the program semidensity 
 
 ## Run summary
 
-Package: `rcc-refcert 0.5.0rc12`\
+Package: `rcc-refcert 0.5.0`\
 Action depth: `1–8`  
 Maximum transient continuations: `16`  
 Numerical tolerance: `1.0e-10`

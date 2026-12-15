@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "Cite the software version used and the associated RCC paper."
 title: "RCC RefCert: A Research Toolkit for Structure-Fair Quantum Circuit Complexity"
 type: software
-version: 0.5.0rc12
+version: 0.5.0
 url: "https://github.com/yeruciwenrou-dotcom/rcc-refcert"
 license: MIT
 repository-code: "https://github.com/yeruciwenrou-dotcom/rcc-refcert"
@@ -26,14 +26,16 @@ abstract: >-
   for independent verification.
 keywords:
   - quantum circuit complexity
-  - structure-fairness
   - reference-contingent complexity
-  - quantum information
-  - quantum computing
+  - structural fairness
   - quantum state preparation
-  - quantum channels
+  - final-state measurements
+  - finite-sample inference
+  - quantum information
   - reference certificates
+  - quantum computing
   - algorithmic information theory
+  - quantum channels
   - quantum complexity
   - theoretical physics
   - high-energy physics
@@ -136,3 +138,27 @@ references:
         given-names: R.
     year: 2015
     doi: "10.4121/uuid:6e19e9b2-4a2d-40b5-8dd3-a660bf3c0a31"
+  - type: data
+    title: "Probing quantum circuit complexity with 104-qubit measurements on Baihua"
+    authors:
+      - family-names: Liu
+        given-names: HongZheng
+        orcid: https://orcid.org/0009-0002-2238-9187
+      - family-names: Cheng
+        given-names: Jianqun
+        orcid: https://orcid.org/0009-0006-9283-7140
+    year: 2026
+    version: "1.0.0"
+    doi: "10.5281/zenodo.25215730"
+  - type: data
+    title: "Probing quantum circuit complexity up to 54 qubits on Shenglian across references and measurement windows"
+    authors:
+      - family-names: Liu
+        given-names: HongZheng
+        orcid: https://orcid.org/0009-0002-2238-9187
+      - family-names: Cheng
+        given-names: Jianqun
+        orcid: https://orcid.org/0009-0006-9283-7140
+    year: 2026
+    version: "1.0.0"
+    doi: "10.5281/zenodo.25215737"

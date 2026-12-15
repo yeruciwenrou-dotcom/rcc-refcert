@@ -50,3 +50,13 @@ distribution takes the original `data.zip` downloaded from 4TU. It applies
 the detector windows and trial selection
 rules in the authors' `bell_open_data_analysis_example.py` to
 `bell_open_data.txt`.
+
+## Baihua and Shenglian measurements
+
+HongZheng Liu and Jianqun Cheng recorded the measurements on the Quafu
+superconducting processors at the Beijing Academy of Quantum Information
+Sciences. The [Baihua](https://doi.org/10.5281/zenodo.25215730) and
+[Shenglian](https://doi.org/10.5281/zenodo.25215737) datasets (version 1.0.0)
+are distributed separately from RefCert. Each dataset documents the
+licenses for the authors' data and scripts and identifies third-party
+materials.
