@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-REPOSITORY = "https://github.com/yeruciwenrou-dotcom/rcc-refcert"
+REPOSITORY = "yeruciwenrou-dotcom/rcc-refcert"
 FORMULAS = {
     r"1\thinspace\mathrm{st}_R = \log_2 \Gamma_R": "1 st_R = log₂ Γ_R",
     r"g_R = \log_2 \Gamma_R": "g_R = log₂ Γ_R",
@@ -19,7 +19,17 @@ FORMULAS = {
 def render(readme: str, version: str) -> str:
     """Link back to GitHub for navigation and spell out unsupported math."""
     ref = "HEAD" if "rc" in version else f"v{version}"
-    root = f"{REPOSITORY}/blob/{ref}/"
+    root = f"https://github.com/{REPOSITORY}/blob/{ref}/"
+    raw = f"https://raw.githubusercontent.com/{REPOSITORY}/{ref}/"
+
+    def figure(match):
+        # The published v0.5.0 tree predates the Baihua figure.
+        if (
+            version == "0.5.0"
+            and match[2] == "docs/assets/baihua-stabilizer-checks.png"
+        ):
+            return ""
+        return f"{match[1]}({raw}{match[2]}){match[3]}"
 
     def link(match):
         target = match[1]
@@ -41,6 +51,9 @@ def render(readme: str, version: str) -> str:
     )
     for index in range(0, len(parts), 2):
         text = re.sub(r'^<a id="[^"]+"></a>\n+', "", parts[index], flags=re.MULTILINE)
+        text = re.sub(
+            r"(!\[[^\]\n]*\])\((docs/assets/[^)\s]+)\)((?:\n\n)?)", figure, text
+        )
         text = re.sub(r"\]\(([^)\s]+)\)", link, text)
         parts[index] = re.sub(r"\$([^$\n]+)\$", formula, text)
     return "".join(parts)
