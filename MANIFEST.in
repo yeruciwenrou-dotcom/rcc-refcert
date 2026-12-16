@@ -10,6 +10,7 @@ include requirements-quickstart.txt
 recursive-include .github *.yml
 recursive-include docs *.md
 include docs/assets/arxiv.svg
+include docs/assets/baihua-stabilizer-checks.png
 recursive-include examples *.py
 include examples/half_erasure.json
 recursive-include results *.md

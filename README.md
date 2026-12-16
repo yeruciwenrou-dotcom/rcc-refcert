@@ -79,6 +79,8 @@ We tested how well 52 stabilizer checks could distinguish a 104-qubit bipartite 
 
 When we required all 52 checks to pass, just 3 of 196,608 target shots qualified. Our prespecified noise-tolerant criterion allowed up to 16 failed checks. Applied to the same data, it accepted **97.65% of target shots** and **0.34% of reference shots**.
 
+![Baihua's 104-qubit graph state and the distribution of failed stabilizer checks per shot. The target peaks at 10 failures and the reference at 26, on opposite sides of the 16-failure cutoff.](docs/assets/baihua-stabilizer-checks.png)
+
 Treating the 704 primary tasks as independent, we obtained a statistical margin of **+35.505 percentage points** against five resets. A five-reset budget bounds the probability of any event by 2⁵ = 32 times its probability under the uniform reference. Underestimating the reference probability by just 0.1 percentage points would consume [3.2 percentage points of the margin](docs/EXPERIMENTAL_METHODS.md#work-one-budget-back-to-its-physical-meaning). On the same shots, a seven-site event gave a margin of **+20.913 percentage points** against one reset.
 
 ### Shenglian experiments · up to 54 qubits

@@ -251,7 +251,14 @@ def test_local_document_links_resolve() -> None:
             if url.netloc == "raw.githubusercontent.com" and url.path.startswith(repo):
                 ref, relative = unquote(url.path.removeprefix(repo)).split("/", 1)
                 dest = ROOT / relative
-                if ref == "v" + rcc_refcert.__version__:
+                # The generated PyPI page targets the tag being prepared.
+                # Before tagging, check its figures against the source tree.
+                if (
+                    path == ROOT / "docs/PYPI.md"
+                    and ref == "v" + rcc_refcert.__version__
+                ):
+                    assert dest.is_file(), (path, target)
+                elif ref == "v" + rcc_refcert.__version__:
                     assert _git_document(ref, relative) is not None, (
                         f"Embedded asset depends on a release tag that is unavailable: {target}"
                     )
@@ -341,6 +348,17 @@ def test_package_description_pins_release_links_and_preserves_code():
     assert "/blob/v1.2.3/README.md#run)" in page
     assert "/blob/v1.2.3/docs/guide.md#part)" in page
     assert page.endswith("```sh\necho '$HOME $PWD'\n```\n")
+
+
+def test_baihua_figure_uses_the_release_asset():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    image = "docs/assets/baihua-stabilizer-checks.png"
+    assert (ROOT / image).is_file()
+    assert readme.count(f"]({image})") == 1
+    assert image not in render(readme, "0.5.0")
+    raw = "https://raw.githubusercontent.com/yeruciwenrou-dotcom/rcc-refcert"
+    for version, ref in (("0.5.1rc1", "HEAD"), ("0.5.1", "v0.5.1")):
+        assert f"]({raw}/{ref}/{image})" in render(readme, version)
 
 
 def test_refcert_credits_and_paper_citation() -> None:

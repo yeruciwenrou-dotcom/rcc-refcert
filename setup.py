@@ -52,6 +52,9 @@ class BuildPackage(build_py):
             (documents / source.name).write_text(content, encoding="utf-8")
         for source in (ROOT / "docs").glob("model-proof*.json"):
             shutil.copyfile(source, documents / source.name)
+        figure = Path("assets/baihua-stabilizer-checks.png")
+        (documents / figure.parent).mkdir(exist_ok=True)
+        shutil.copyfile(ROOT / "docs" / figure, documents / figure)
         for name in (
             "README.md",
             "CHANGELOG.md",
