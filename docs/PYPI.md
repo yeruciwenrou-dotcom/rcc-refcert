@@ -64,7 +64,9 @@ On [Quafu](https://quafu-sqc.baqis.ac.cn)'s Baihua and Shenglian superconducting
 
 ### Baihua experiment · 104 qubits
 
-When we prepared a 104-qubit bipartite graph state, only **3 of 196,608** target shots passed all 52 stabilizer checks. The prespecified cutoff of at most 16 failures accepted **97.65% of target shots** and **0.34% of reference shots**.
+We tested how well 52 stabilizer checks could distinguish a 104-qubit bipartite graph state from the maximally mixed reference despite hardware noise.
+
+When we required all 52 checks to pass, just 3 of 196,608 target shots qualified. Our prespecified noise-tolerant criterion allowed up to 16 failed checks. Applied to the same data, it accepted **97.65% of target shots** and **0.34% of reference shots**.
 
 Treating the 704 primary tasks as independent, we obtained a statistical margin of **+35.505 percentage points** against five resets. A five-reset budget bounds the probability of any event by 2⁵ = 32 times its probability under the uniform reference. Underestimating the reference probability by just 0.1 percentage points would consume [3.2 percentage points of the margin](https://github.com/yeruciwenrou-dotcom/rcc-refcert/blob/v0.5.0/docs/EXPERIMENTAL_METHODS.md#work-one-budget-back-to-its-physical-meaning). On the same shots, a seven-site event gave a margin of **+20.913 percentage points** against one reset.
 
