@@ -462,7 +462,7 @@ def test_manuscript_alignment_is_explicit_and_scoped() -> None:
         )
 
 
-def test_paper_supplement_links() -> None:
+def test_paper_and_experimental_data_links() -> None:
     zenodo = json.loads((ROOT / ".zenodo.json").read_text(encoding="utf-8"))
     paper = "https://arxiv.org/abs/2509.18205v5"
     assert paper in (ROOT / "CITATION.cff").read_text(encoding="utf-8")
@@ -471,8 +471,9 @@ def test_paper_supplement_links() -> None:
         (ROOT / "docs/PYPI.md").read_text(encoding="utf-8"),
         zenodo["description"],
     ):
-        assert text.count("Paper supplement") == 1
-        links = next(line for line in text.splitlines() if "Paper supplement" in line)
+        heading = "Paper and experimental data"
+        assert text.count(heading) == 1
+        links = next(line for line in text.splitlines() if heading in line)
         assert paper in links and "#reference-cases" in links
         assert "10.5281/zenodo.25215730" in links
         assert "10.5281/zenodo.25215737" in links
