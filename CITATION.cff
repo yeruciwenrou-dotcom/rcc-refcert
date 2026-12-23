@@ -70,7 +70,7 @@ references:
     year: 2025
     journal: "arXiv preprint arXiv:2509.18205"
     doi: "10.48550/arXiv.2509.18205"
-    url: "https://arxiv.org/abs/2509.18205v4"
+    url: "https://arxiv.org/abs/2509.18205v5"
   - type: data
     title: "Measuring the Capabilities of Quantum Computers"
     authors:

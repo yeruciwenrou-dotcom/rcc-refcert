@@ -318,6 +318,7 @@ edition to trace them back to individual task records and circuits.
   the `scale_windows` module for the seven-site event on the full 54-qubit
   preparation and `reference_dependence` for the four-qubit ranking reversal.
 
-[Sections III–V of the RCC paper](https://arxiv.org/html/2509.18205v4#S3)
+[Sections III–V of the RCC paper](https://arxiv.org/html/2509.18205v5#S3)
 relate final-state measurements to preparation bounds and explain what
-structure a window can resolve.
+structure a window can resolve. See the [experiments in the paper](PAPER_MAP.md#experiments-in-the-paper)
+for the corresponding measurements and page numbers.

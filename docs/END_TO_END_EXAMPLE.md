@@ -5,7 +5,7 @@ to a tight optimum, for preparing $\lvert0\rangle$ from the maximally
 mixed qubit when each terminal reset costs one slot. In this paired-reset
 model, the final state certifies a rigorous lower bound of one slot on optimal
 quantum circuit complexity, and an explicit one-slot program attains it.
-Section and equation references follow [manuscript version 4](PAPER_MAP.md).
+Section and equation references follow [manuscript version 5](PAPER_MAP.md).
 
 The two resets from Appendix F prepare opposite pure states. Their uniform
 average preserves the maximally mixed reference, while either pure target lies

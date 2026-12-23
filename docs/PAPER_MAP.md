@@ -1,6 +1,6 @@
 # RCC paper-to-code map
 
-The [RCC paper](https://arxiv.org/abs/2509.18205) proves a rigorous lower
+The [RCC paper](https://arxiv.org/abs/2509.18205v5) proves a rigorous lower
 bound on optimal quantum circuit complexity over all admissible histories
 that prepare a target within tolerance. The proof starts with structural
 fairness and a physical reference. The software lets you check a model,
@@ -8,10 +8,10 @@ evaluate the bound from final-state evidence and compare it with the cost
 of a feasible circuit. The [one-qubit calculation](END_TO_END_EXAMPLE.md)
 follows those steps from the resource assumptions to a proven optimum.
 
-> **Manuscript alignment.** This source tree is aligned with version 4 of the
-> [RCC manuscript](https://arxiv.org/abs/2509.18205)
-> ([fixed V4](https://arxiv.org/abs/2509.18205v4)). Appendix labels and
-> equation numbers refer to manuscript version 4.
+> **Manuscript alignment.** Section and equation numbers follow
+> [version 5 of the RCC manuscript](https://arxiv.org/abs/2509.18205v5).
+> The archived 0.5.0 reference report cites [version 4](https://arxiv.org/abs/2509.18205v4).
+> The three reference calculations are unchanged.
 
 ## Theory-to-software chain
 
@@ -23,6 +23,17 @@ follows those steps from the resource assumptions to a proven optimum.
 | Section III and Appendix A | derive the RCC lower bound from the complete model hypotheses | evaluates uniform-reference exact-spectrum smoothing and canonical cost inversion under declared model inputs; the paired-reset example also verifies a matching one-slot preparation |
 | Section IV and Appendices B–D | convert terminal-state evidence, support treatment, calibration, and multiple audit paths into one-sided RCC lower-bound certificates | uses fixed-size counts, Hoeffding and Clopper–Pearson endpoints, fixed effects on the target and reference, known binary readout, and complete projective histograms. Compatible witnesses share a joint coverage ledger. A projected branch can carry a retention-weighted state reading |
 | Section II.D, Section V and Appendix E | define the state-side RCC value and reference-compatible observation windows | evaluates state-side RCC complexity in explicit subsystems using a uniform product reference and declared control bandwidth, including local/correlation contributions and candidate trajectories |
+
+## Experiments in the paper
+
+The [104-qubit Baihua experiment](https://arxiv.org/pdf/2509.18205v5#page=18) tests a single
+event defined by 52 stabilizer checks (Sec. IV.C and Appendices D.1 and D.5).
+The [four-qubit Shenglian experiment](https://arxiv.org/pdf/2509.18205v5#page=22) compares
+Bell measurements on different pairs of qubits (Sec. V.D).
+The [data statement](https://arxiv.org/pdf/2509.18205v5#page=33) also identifies a separate
+Shenglian study that uses the same seven-qubit window on systems of up to
+54 qubits. See the [experimental methods](EXPERIMENTAL_METHODS.md#trace-the-evidence)
+for the data and analysis files.
 
 ## Implemented objects
 
@@ -112,7 +123,7 @@ verified one-slot program makes that bound tight for this fixed model.
 
 `rcc-refcert` implements finite-control qualification, terminal-state bounds,
 finite-model cost intervals and subsystem windows as mapped here.
-The [RCC paper](https://arxiv.org/abs/2509.18205) presents the complete physical
+The [RCC paper](https://arxiv.org/abs/2509.18205v5) presents the complete physical
 model and lower-bound framework, including transcription, family-level
 arguments, finite-sample auditing, windowed RCC, dynamical witnesses, and the
 Complexity Window Thermodynamics (CWT) interfaces.
@@ -144,7 +155,7 @@ Conjecture 7.1 remains open.
 | Appendix D.1, finite-sample alternatives to (D.5) | Enclose one-sided Clopper–Pearson endpoints. The software also designs fixed-size acquisitions for a response or cost threshold using binomial power. | `bounds/binomial.py`, `bounds/planning.py` |
 | Appendix D.5, Eq. (D.38) | Invert a known binary readout over the observed confidence region, with explicit empty and uninformative cases. | `bounds/effects.py` |
 | Appendix D.5, Eq. (D.40) (binary calibration box) | Propagate finite-sample Clopper–Pearson probe intervals for false-positive and false-negative rates onto ideal responses under a common binary readout channel. | `bounds/finite_calibration.py` |
-| Appendix D.6, audit-record requirements (pp. 62–63) | model, path, calibration, reference, and evidence fields for the implemented scalar routes | `bounds/records.py` |
+| Appendix D.6, audit-record requirements (pp. 64–65) | model, path, calibration, reference, and evidence fields for the implemented scalar routes | `bounds/records.py` |
 | Appendices H.3–H.4 | verify a supplied proof object and transfer its usable upper constant into the task | `bounds/certificates.py` |
 | Software extension for independent tasks | Use one response per hardware task to [test a reset budget](REPLAY_RESEARCH_INPUTS.md#test-a-reset-budget-and-reuse-its-definitions), [plan the allocation](REPLAY_RESEARCH_INPUTS.md#plan-independent-tasks), [compare paired event rates](REPLAY_RESEARCH_INPUTS.md#compare-paired-event-rates), or [combine stratified groups](REPLAY_RESEARCH_INPUTS.md#mix-fixed-strata-and-reuse-reference-evidence). | `bounds/task_observations.py`, `bounds/task_planning.py`, `bounds/paired_observations.py`, `bounds/stratified_observations.py` |
 
