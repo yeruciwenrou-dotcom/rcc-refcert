@@ -37,6 +37,19 @@ def render(readme: str, version: str) -> str:
             return match[0]
         if target.startswith("#"):
             target = f"README.md{target}"
+        # These guides track the paper published after the 0.5.0 release.
+        if version == "0.5.0" and target.partition("#")[0] in {
+            "docs/END_TO_END_EXAMPLE.md",
+            "docs/EXPERIMENTAL_METHODS.md",
+            "docs/FINITE_DATA_STUDIES.md",
+            "docs/PAPER_MAP.md",
+            "docs/SCIENTIFIC_SCOPE.md",
+            "docs/TERMINAL_BOUNDS.md",
+            "RCC_Quickstart.ipynb",
+        }:
+            return f"](https://github.com/{REPOSITORY}/blob/main/{target})"
+        if version == "0.5.0" and target == "README.md#reference-cases":
+            return f"](https://github.com/{REPOSITORY}/blob/main/{target})"
         return f"]({root}{target})"
 
     def formula(match):

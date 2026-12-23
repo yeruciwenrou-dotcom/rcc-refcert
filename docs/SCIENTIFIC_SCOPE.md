@@ -56,7 +56,7 @@ optimal preparation costs with complexity profiles at a chosen subsystem resolut
 
 The implementation fixes program-semidensity and certificate conventions and
 reproduces selected constructions from Appendices F and H of RCC manuscript
-version 4. The [paper map](PAPER_MAP.md) locates the implemented objects and
+version 5. The [paper map](PAPER_MAP.md) locates the implemented objects and
 checks in the RCC manuscript.
 
 The RCC paper develops the complete framework,
@@ -224,7 +224,7 @@ state-side RCC complexity; the optimum over full preparation histories is
 bounded using the model and one-shot terms above.
 
 The same subsystem quantities enter the fixed-reference entropy balance
-in [Proposition 6.2](https://arxiv.org/html/2509.18205v4#S6.SS3) of the RCC paper.
+in [Proposition 6.2](https://arxiv.org/html/2509.18205v5#S6.SS3) of the RCC paper.
 For a subsystem of dimension $d_A$ with uniform reference, its entropy in
 bits and its calibrated complexity satisfy $S(\rho_A)+g_R C_{R,A}=\log_2 d_A$.
 In the cooling trajectory a reversible compression preserves global entropy

@@ -454,9 +454,30 @@ def test_manuscript_alignment_is_explicit_and_scoped() -> None:
         )
         assert alignment is not None
         prose = " ".join(re.sub(r"(?m)^>\s*", "", alignment.group()).split())
-        assert "aligned with version 4" in prose
-        assert "manuscript version 4" in prose
-        assert "[RCC manuscript](https://arxiv.org/abs/2509.18205)" in prose
+        assert "Section and equation numbers follow [version 5" in prose
+        assert "(https://arxiv.org/abs/2509.18205v5)" in prose
+        assert (
+            "reference report cites [version 4](https://arxiv.org/abs/2509.18205v4)"
+            in prose
+        )
+
+
+def test_paper_supplement_links() -> None:
+    zenodo = json.loads((ROOT / ".zenodo.json").read_text(encoding="utf-8"))
+    paper = "https://arxiv.org/abs/2509.18205v5"
+    assert paper in (ROOT / "CITATION.cff").read_text(encoding="utf-8")
+    for text in (
+        (ROOT / "README.md").read_text(encoding="utf-8"),
+        (ROOT / "docs/PYPI.md").read_text(encoding="utf-8"),
+        zenodo["description"],
+    ):
+        assert text.count("Paper supplement") == 1
+        links = next(line for line in text.splitlines() if "Paper supplement" in line)
+        assert paper in links and "#reference-cases" in links
+        assert "10.5281/zenodo.25215730" in links
+        assert "10.5281/zenodo.25215737" in links
+        assert "/blob/v0.5.0/docs/PAPER_MAP.md" not in text
+        assert "/blob/v0.5.0/README.md#reference-cases" not in text
 
 
 def test_github_markdown_avoids_known_unsupported_math_syntax() -> None:

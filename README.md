@@ -4,9 +4,9 @@
 [![PyPI](https://img.shields.io/pypi/v/rcc-refcert?cacheSeconds=300&label=PyPI)](https://pypi.org/project/rcc-refcert/)
 [![Software DOI (all versions)](https://img.shields.io/badge/DOI%20%28all%20versions%29-10.5281%2Fzenodo.22544967-darkgreen)](https://doi.org/10.5281/zenodo.22544967)
 
-**RCC RefCert** is an open-source toolkit for studying quantum circuit complexity.
+**RCC RefCert** is an open-source toolkit for studying quantum circuit complexity within the **Reference-Contingent Complexity (RCC)** framework of Liu, Tian, and Wu.
 
-The toolkit is based on **Reference-Contingent Complexity (RCC)**, introduced by Liu, Tian, and Wu in [*Structure-Fair Quantum Circuit Complexity: An Auditable Information-Theoretic Lower Bound*](https://arxiv.org/abs/2509.18205v4), and [reproduces the paper's reference calculations](#reference-cases).
+**Paper supplement** · [RCC paper (v5)](https://arxiv.org/abs/2509.18205v5) · [Three reference calculations](#reference-cases) · [Baihua data](https://doi.org/10.5281/zenodo.25215730) · [Shenglian data](https://doi.org/10.5281/zenodo.25215737)
 
 RefCert certifies **rigorous lower bounds on optimal quantum circuit complexity** from final-state evidence alone, without solving the global optimization problem.
 
@@ -21,13 +21,13 @@ You can also [import and analyze your own measurement data](#bring-your-own-task
 **[Install & quick start](#quick-start)** · Run the six-qubit cluster study or verify optimal reset cost in minutes.
 
 [Physical interpretation](#physical-interpretation) · [Experiments](#experiments-on-quantum-processors) · [Research&nbsp;tasks](#research-tasks)\
-[Model your experiment](docs/AGENT_GUIDE.md) · [Reproduce&nbsp;paper&nbsp;calculations](#reference-cases) · [New&nbsp;in&nbsp;0.5](CHANGELOG.md#050)
+[Model your experiment](docs/AGENT_GUIDE.md) · [New&nbsp;in&nbsp;0.5](CHANGELOG.md#050)
 
 - **Make quantum circuit complexity physically comparable.**\
   A circuit can appear to save a reset simply by treating a pure ancilla as a free input. Structural fairness fixes the background reference, allowed operations, and cost rules before the target is chosen. RefCert checks [how much structure each operation can generate](docs/MODEL_GUIDE.md#what-a-model-lets-you-study) beyond that reference against its assigned cost. Circuits preparing the same target to the same accuracy then share a common physical cost scale.
 
 - **Certify rigorous complexity lower bounds from final-state evidence.**\
-  Without full-state tomography or circuit reconstruction, you can rule out every admissible circuit within a given budget, including those yet to be designed. An exact target spectrum or counts for [a single prespecified event](https://arxiv.org/html/2509.18205v4#S3.SS3) can be enough. RefCert handles sparse joint histograms of up to **1,024 measured bits**.
+  Without full-state tomography or circuit reconstruction, you can rule out every admissible circuit within a given budget, including those yet to be designed. An exact target spectrum or counts for [a single prespecified event](https://arxiv.org/html/2509.18205v5#S3.SS3) can be enough. RefCert handles sparse joint histograms of up to **1,024 measured bits**.
 
 - **Test circuit budgets under shared readout noise.**\
   Before a reset experiment, RefCert helps you [allocate independent tasks](docs/REPLAY_RESEARCH_INPUTS.md#plan-independent-tasks) between target and reference. Because applying the same noisy measurement to target and reference preserves the budget bound, RefCert tests the budget directly on raw counts without inverting a readout matrix and reports how much directional bias the margin can tolerate ([hardware experiments](#experiments-on-quantum-processors)).
@@ -36,7 +36,7 @@ You can also [import and analyze your own measurement data](#bring-your-own-task
   Compare the cost of a feasible circuit with the certified lower bound for the same model, target, and tolerance. The difference is an upper bound on how much further optimization can save. In exact diagonal-preserving models, RefCert can [prove the circuit optimal](#second-run-when-a-lower-bound-proves-optimality-four-qubit-cyclic-reset) when the bounds meet.
 
 - **Use window RCC to bound pure-state preparation and resolve subsystem structure.**\
-  Measurements on selected subsystems alone can [bound the cost of preparing an entire pure state](https://arxiv.org/html/2509.18205v4#S5.SS5). While all pure states share zero global von Neumann entropy, their subsystem entropies can differ: [window RCC](#compare-subsystem-complexity) resolves how complexity is distributed across subsystems for pure and mixed states alike, and separates [local and correlation contributions](https://arxiv.org/html/2509.18205v4#S5.SS4) on the same physical scale for a single state or along a preparation. Complete counts from a projective measurement yield bounds on RCC in the corresponding classical window.
+  Measurements on selected subsystems alone can [bound the cost of preparing an entire pure state](https://arxiv.org/html/2509.18205v5#S5.SS5). While all pure states share zero global von Neumann entropy, their subsystem entropies can differ: [window RCC](#compare-subsystem-complexity) resolves how complexity is distributed across subsystems for pure and mixed states alike, and separates [local and correlation contributions](https://arxiv.org/html/2509.18205v5#S5.SS4) on the same physical scale for a single state or along a preparation. Complete counts from a projective measurement yield bounds on RCC in the corresponding classical window.
 
 - **Build your own libraries of RCC models and measurement probes.**\
   Store each model's resource assumptions alongside the proof of its reference bound. Once verified, that bound applies to every target in the model. For each probe, record which preparations it can distinguish and which it cannot. You can [reuse the model, reference, and event](docs/AGENT_GUIDE.md#reuse-a-model-in-a-new-acquisition) with fresh counts. Package inputs, bias records, and results in a [`.rccbundle` archive](#reverify-a-shared-analysis) so other researchers can verify your analysis independently. We also optimized the [offline modeling guide](docs/AGENT_GUIDE.md) (`rcc-refcert guide`) for use with your own AI agent.
@@ -56,18 +56,18 @@ You can also [import and analyze your own measurement data](#bring-your-own-task
 
 Consider the product state $|0^n\rangle$ of *n* qubits. Standard circuit models supply it for free as the starting point, whereas generating the same state from a maximally mixed background requires removing *n* bits of entropy, establishing a preferred direction, and applying control, even if a controller encodes a global reset as a single instruction. The state itself is unchanged, yet the shortest admissible generation path compatible with the background has changed.
 
-RCC treats quantum circuit complexity as a **relational physical quantity**. Its postulate of [**structural fairness**](https://arxiv.org/html/2509.18205v4#S2.SS1) requires a consistent choice of reference, allowed operations, control interface, and atomic cost unit before the target is chosen. Purity supplied at the outset belongs in the reference. Generating it during the computation carries a cost. At a given accuracy, the target's complexity is the least cost of preparing it under those conditions.
+RCC treats quantum circuit complexity as a **relational physical quantity**. Its postulate of [**structural fairness**](https://arxiv.org/html/2509.18205v5#S2.SS1) requires a consistent choice of reference, allowed operations, control interface, and atomic cost unit before the target is chosen. Purity supplied at the outset belongs in the reference. Generating it during the computation carries a cost. At a given accuracy, the target's complexity is the least cost of preparing it under those conditions.
 
 **The reference sets the zero point. The control interface sets the scale.**\
 For an unbiased reference, the target's entropy deficit measures how much structure it carries beyond the background. This deficit is the maximum entropy on the allowed support minus the target's entropy, in bits. The control bandwidth measures how many bits of choice one atomic slot provides. Dividing the deficit by the bandwidth gives the leading term of state-side RCC in [R-structons](docs/SCIENTIFIC_SCOPE.md#from-state-information-to-process-cost) ($1\thinspace\mathrm{st}_R = \log_2 \Gamma_R$ bits for a slot with $\Gamma_R$ physically distinct actions).
 
 For a general physical reference, such as a thermal Gibbs state, this entropy deficit generalizes to quantum relative entropy against that reference; holding the target fixed while varying the reference temperature changes its structural distance from the background ([compare physical references](docs/REPLAY_RESEARCH_INPUTS.md#compare-a-state-series-with-a-physical-reference)).
 
-The [RCC lower-bound theorem](https://arxiv.org/html/2509.18205v4#S3.SS1) gives precise meaning to the idea that **structure cannot arise for free**. A given budget limits how much structure any admissible circuit can generate beyond the reference. Whenever the target requires more structure at the specified accuracy, every circuit within that budget is ruled out. The final state can thus place a **lower bound on the cost of every successful circuit**, even when the preparation history is unknown.
+The [RCC lower-bound theorem](https://arxiv.org/html/2509.18205v5#S3.SS1) gives precise meaning to the idea that **structure cannot arise for free**. A given budget limits how much structure any admissible circuit can generate beyond the reference. Whenever the target requires more structure at the specified accuracy, every circuit within that budget is ruled out. The final state can thus place a **lower bound on the cost of every successful circuit**, even when the preparation history is unknown.
 
 At finite accuracy, the shape of the spectrum matters, not just the mean entropy. In the [three-qubit example](examples/isoentropic_spectral_skew.py), both targets have 2 bits of entropy, yet preparing them from a maximally mixed register at trace-distance tolerance 1/20 requires **one pure reset for the first and two for the second**.
 
-The [RCC paper](https://arxiv.org/abs/2509.18205v4) constructs a family of admissible qubit models. At each size, one model can prepare every pure and mixed state of that size to any positive tolerance. The [paired-reset example](docs/END_TO_END_EXAMPLE.md) shows a circuit that attains the lower bound in Theorem 3.1.
+The [RCC paper](https://arxiv.org/abs/2509.18205v5) constructs a family of admissible qubit models. At each size, one model can prepare every pure and mixed state of that size to any positive tolerance. The [paired-reset example](docs/END_TO_END_EXAMPLE.md) shows a circuit that attains the lower bound in Theorem 3.1.
 
 <a id="hardware-studies-baihua-and-shenglian"></a>
 
@@ -322,10 +322,10 @@ This prints `True`, `15/14` numerically, and `fail` for the intentionally failed
 
 ## Paper reference cases and scientific scope
 
-> **Manuscript alignment.** This source tree is aligned with version 4 of the
-> [RCC manuscript](https://arxiv.org/abs/2509.18205)
-> ([fixed V4](https://arxiv.org/abs/2509.18205v4)). Appendix labels and
-> equation numbers refer to manuscript version 4.
+> **Manuscript alignment.** Section and equation numbers follow
+> [version 5 of the RCC manuscript](https://arxiv.org/abs/2509.18205v5).
+> The archived 0.5.0 reference report cites [version 4](https://arxiv.org/abs/2509.18205v4).
+> The three reference calculations are unchanged.
 
 ### Reference cases
 
@@ -359,7 +359,7 @@ Event- and task-level bounds operate directly on sparse joint histograms of up t
 - [Design circuits and measurements](docs/EXPERIMENTAL_METHODS.md) to test a budget and set calibration targets.
 - [Model proof worksheet](docs/MODEL_PROOF_OBLIGATION.md): record a model's resource assumptions and bound argument.
 - [Scientific scope](docs/SCIENTIFIC_SCOPE.md) · [Paper-to-code map](docs/PAPER_MAP.md) · [Conventions](docs/CONVENTIONS.md) · [Output contract](docs/OUTPUT_CONTRACT.md)
-- [Section VII.B of the paper](https://arxiv.org/pdf/2509.18205v4#page=27) discusses how RCC relates to holographic CV and CA complexity proposals.
+- [Section VII.B of the paper](https://arxiv.org/pdf/2509.18205v5#page=27) discusses how RCC relates to holographic CV and CA complexity proposals.
 - [Version 0.5.0 release](https://github.com/yeruciwenrou-dotcom/rcc-refcert/releases/tag/v0.5.0) · [Full release notes for 0.5](CHANGELOG.md#050) · [Release history](CHANGELOG.md) · [Version 0.4.0 release](https://github.com/yeruciwenrou-dotcom/rcc-refcert/releases/tag/v0.4.0) and [citation for the archived examples](https://github.com/yeruciwenrou-dotcom/rcc-refcert/blob/v0.4.0/README.md#citation-and-license).
 
 <a id="extending-the-research-kernel"></a>
@@ -393,7 +393,7 @@ For reproducibility, [record the full source commit](docs/ANALYSIS_BUNDLES.md#re
 
 **Research paper**
 
-HongZheng Liu, YiNuo Tian, and Zhiyue Wu. *Structure-Fair Quantum Circuit Complexity: An Auditable Information-Theoretic Lower Bound*. [arXiv:2509.18205v4](https://arxiv.org/abs/2509.18205v4).
+HongZheng Liu, YiNuo Tian, and Zhiyue Wu. *Structure-Fair Quantum Circuit Complexity: An Auditable Information-Theoretic Lower Bound*. [arXiv:2509.18205v5](https://arxiv.org/abs/2509.18205v5).
 
 **License**
 

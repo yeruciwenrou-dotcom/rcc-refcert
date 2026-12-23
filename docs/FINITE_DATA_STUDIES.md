@@ -66,7 +66,7 @@ on the intersection gives 5.33856 bits of one-shot information and rules
 out preparations using fewer than two slots. With **10 shots per color**,
 the intersection bound drops to zero. Either color alone still gives
 1.42353 bits, enough to certify a lower bound of one slot.
-[RCC paper, IV.2–IV.4](https://arxiv.org/html/2509.18205v4#S4.SS2)
+[RCC paper, IV.2–IV.4](https://arxiv.org/html/2509.18205v5#S4.SS2)
 · [Graph-state coloring measurements](https://arxiv.org/abs/1806.05565)
 
 The two predeclared binary tests have 99% joint coverage by default.

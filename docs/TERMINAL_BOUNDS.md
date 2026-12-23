@@ -102,7 +102,7 @@ It also returns an active prefix rank and mass, the relative entropy,
 the skew and smoothing loss. The direct information value drives the bound;
 subtracting nearly equal displayed diagnostics does not drive the calculation.
 This is Theorem A.1 of the
-[V4 paper](https://arxiv.org/abs/2509.18205v4), with normalized-state
+[V5 paper](https://arxiv.org/abs/2509.18205v5), with normalized-state
 trace-distance smoothing. The
 [state-to-cost explanation](SCIENTIFIC_SCOPE.md#from-state-information-to-process-cost)
 relates this one-shot value to the state-side RCC leading term and the
