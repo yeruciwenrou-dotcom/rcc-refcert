@@ -6,7 +6,7 @@
 
 **RCC RefCert** is an open-source toolkit for studying quantum circuit complexity within the **Reference-Contingent Complexity (RCC)** framework of Liu, Tian, and Wu.
 
-**Paper supplement** · [RCC paper (v5)](https://arxiv.org/abs/2509.18205v5) · [Three reference calculations](#reference-cases) · [Baihua data](https://doi.org/10.5281/zenodo.25215730) · [Shenglian data](https://doi.org/10.5281/zenodo.25215737)
+**Paper and experimental data** · [RCC paper (v5)](https://arxiv.org/abs/2509.18205v5) · [Three reference calculations](#reference-cases) · [Baihua data](https://doi.org/10.5281/zenodo.25215730) · [Shenglian data](https://doi.org/10.5281/zenodo.25215737)
 
 RefCert certifies **rigorous lower bounds on optimal quantum circuit complexity** from final-state evidence alone, without solving the global optimization problem.
 
